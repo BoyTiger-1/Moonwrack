@@ -1,0 +1,3831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MOONWRACK</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#070a0d; font-family:'Cormorant Garamond', serif; }
+  canvas.game { display:block; }
+  #hud { position:fixed; inset:0; pointer-events:none; user-select:none; }
+
+  /* ---- status bars (mother-of-pearl) ---- */
+  #bars { position:absolute; top:24px; left:24px; width:340px; }
+  .bar { height:14px; background:rgba(8,12,16,.78); border:1px solid #4a5c66; margin-bottom:5px; position:relative; box-shadow:0 0 8px rgba(0,0,0,.6); }
+  .bar .fill { height:100%; width:100%; transition:width .12s ease-out; }
+  #hpFill { background:linear-gradient(#b8434a,#6e2229); }
+  #brFill { background:linear-gradient(#58a890,#2e5c50); transition:width .05s linear; }
+  #glFill { background:linear-gradient(#8fb4d8,#42607e); }
+  .bar.br { width:80%; height:11px; }
+  .bar.gl { width:58%; height:11px; }
+  #brFill.drown { background:linear-gradient(#3a7ba8,#1c3e58); }
+
+  /* ---- tide clock ---- */
+  #tideBox { position:absolute; top:96px; left:24px; display:flex; align-items:center; gap:10px; }
+  #tideCanvas { width:74px; height:74px; }
+  #tideWord { color:#9fc4c9; font-family:'Cinzel'; font-size:14px; letter-spacing:2px; text-shadow:0 1px 4px #000; }
+
+  /* ---- nacre ---- */
+  #nacreBox { position:absolute; right:28px; bottom:26px; padding:6px 18px; border:1px solid #4a5c66;
+    background:rgba(8,12,16,.72); color:#d9e4e6; font-family:'Cinzel'; font-size:20px; letter-spacing:1px;
+    display:flex; align-items:center; gap:10px; }
+  #nacreBox .glyph { color:#cfe4ea; font-size:15px; text-shadow:0 0 8px #6fa8b8; }
+  #nacreGain { position:absolute; right:34px; bottom:64px; color:#dff0f4; font-family:'Cinzel'; font-size:17px;
+    opacity:0; transition:opacity .4s; text-shadow:0 0 10px #4a8a9a; }
+
+  /* ---- flasks & weapon ---- */
+  #flaskBox { position:absolute; left:28px; bottom:26px; display:flex; align-items:center; gap:14px;
+    color:#d9e4e6; font-family:'Cinzel'; font-size:17px; }
+  .flask { display:flex; align-items:center; gap:7px; }
+  .flaskIcon { width:24px; height:34px; border:1px solid #4a5c66; background:rgba(8,12,16,.7); position:relative;
+    clip-path:polygon(30% 0,70% 0,70% 22%,100% 55%,100% 100%,0 100%,0 55%,30% 22%); }
+  .flaskIcon .ff { position:absolute; bottom:0; left:0; right:0; height:72%; }
+  #ffA { background:linear-gradient(#c95b48,#7e2d1e); }
+  #ffG { background:linear-gradient(#7fb2dd,#3a5d84); }
+  #weaponName { color:#9fb4ba; font-size:14px; letter-spacing:1px; margin-left:10px; opacity:.85; }
+
+  /* ---- prompts & messages ---- */
+  #prompt { position:absolute; left:50%; bottom:18%; transform:translateX(-50%); color:#e8f1f2; font-family:'Cinzel';
+    font-size:19px; letter-spacing:1px; padding:8px 26px; background:rgba(6,9,12,.75); border:1px solid #4a5c66;
+    opacity:0; transition:opacity .2s; white-space:nowrap; }
+  #message { position:absolute; left:50%; top:28%; transform:translateX(-50%); color:#dff0f4; font-family:'Cinzel';
+    font-size:28px; letter-spacing:3px; text-shadow:0 0 18px rgba(110,180,200,.6), 0 2px 6px #000;
+    opacity:0; transition:opacity .6s; white-space:nowrap; text-align:center; }
+  #regionTitle { position:absolute; left:0; right:0; top:18%; text-align:center; font-family:'Cinzel'; font-weight:600;
+    font-size:40px; letter-spacing:10px; color:#e6eef0; text-shadow:0 0 26px rgba(120,190,210,.55), 0 2px 8px #000;
+    opacity:0; transition:opacity 1.4s; }
+  #banner { position:absolute; left:0; right:0; top:38%; text-align:center; font-family:'Cinzel'; font-weight:600;
+    font-size:66px; letter-spacing:12px; opacity:0; transition:opacity 1.2s, letter-spacing 2.5s; }
+  #banner.died { color:#7fa8b8; text-shadow:0 0 30px rgba(90,140,170,.9), 0 0 80px rgba(20,40,60,.9); }
+  #banner.felled { color:#e8f4f6; text-shadow:0 0 30px rgba(170,220,240,.9), 0 0 90px rgba(80,140,170,.8); }
+  #banner.kindle { color:#ffd9a0; text-shadow:0 0 30px rgba(255,190,110,.9), 0 0 90px rgba(160,110,40,.8); }
+  #bannerSub { position:absolute; left:0; right:0; top:52%; text-align:center; font-family:'Cormorant Garamond';
+    font-style:italic; font-size:23px; color:#aebfc4; opacity:0; transition:opacity 1.6s; }
+
+  /* ---- boss bar ---- */
+  #bossbar { position:absolute; left:50%; transform:translateX(-50%); bottom:9%; width:62%; max-width:880px; display:none; }
+  #bossName { color:#e8f1f2; font-family:'Cinzel'; font-size:20px; letter-spacing:2px; margin-bottom:5px; text-shadow:0 2px 5px #000; }
+  #bossbar .bar { height:13px; border-color:#5a7280; }
+  #bossFill { background:linear-gradient(#c8dee6,#5e8494); height:100%; transition:width .15s; }
+
+  /* ---- screen fx ---- */
+  #vignette { position:absolute; inset:0; box-shadow:inset 0 0 220px rgba(120,20,15,.9); opacity:0; transition:opacity .5s; }
+  #lowhp { position:absolute; inset:0; box-shadow:inset 0 0 160px rgba(130,25,18,.5); opacity:0; transition:opacity .8s; }
+  #underwater { position:absolute; inset:0; background:radial-gradient(ellipse at 50% 40%, rgba(20,60,70,.22), rgba(8,30,40,.55)); opacity:0; transition:opacity .4s; }
+  #fade { position:absolute; inset:0; background:#02050a; opacity:0; transition:opacity 1.4s; }
+
+  /* ---- cutscenes ---- */
+  #cineTop, #cineBot { position:absolute; left:0; right:0; height:0; background:#000; transition:height .9s ease; z-index:6; }
+  #cineTop { top:0; } #cineBot { bottom:0; }
+  #cineText { position:absolute; left:50%; transform:translateX(-50%); bottom:16%; width:min(900px,90%);
+    text-align:center; color:#dde8ea; font-size:26px; font-style:italic; line-height:1.5;
+    text-shadow:0 2px 8px #000, 0 0 20px rgba(0,0,0,.8); opacity:0; transition:opacity .7s; z-index:7; }
+  #cineSkip { position:absolute; right:26px; bottom:13.5%; color:#5f7077; font-family:'Cinzel'; font-size:12px;
+    letter-spacing:2px; opacity:0; transition:opacity .7s; z-index:7; }
+
+  /* ---- dialogue ---- */
+  #dialog { position:fixed; left:50%; transform:translateX(-50%); bottom:7%; width:min(760px,86%); display:none;
+    background:rgba(8,12,16,.92); border:1px solid #4a5c66; padding:18px 28px; z-index:9; }
+  #dlgName { color:#bfe0e8; font-family:'Cinzel'; font-size:17px; letter-spacing:2px; margin-bottom:6px; }
+  #dlgLine { color:#dde8ea; font-size:21px; line-height:1.45; min-height:54px; }
+  #dlgHint { color:#7e949b; font-family:'Cinzel'; font-size:12px; letter-spacing:1px; text-align:right; margin-top:6px; }
+
+  /* ---- menus ---- */
+  .menu { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(3,6,9,.6); z-index:10; }
+  .panel { background:rgba(9,13,17,.97); border:1px solid #4a5c66; padding:34px 50px; text-align:center; min-width:400px; max-width:560px;
+    box-shadow:0 0 60px rgba(0,0,0,.9), inset 0 0 40px rgba(40,70,80,.18); }
+  .panel h2 { font-family:'Cinzel'; color:#dff0f4; font-weight:600; letter-spacing:3px; font-size:25px; margin-bottom:6px; }
+  .panel .sub { color:#8da3a9; font-style:italic; font-size:17px; margin-bottom:20px; }
+  .panel button { display:block; width:100%; margin:7px 0; padding:11px; background:none; border:1px solid #43545e;
+    color:#d9e4e6; font-family:'Cinzel'; font-size:16px; letter-spacing:2px; cursor:pointer; transition:all .15s; }
+  .panel button:hover { background:rgba(80,130,150,.18); border-color:#7fb2c4; color:#eef8fa; }
+  .panel button:disabled { opacity:.32; cursor:default; }
+  .panel button small { display:block; font-family:'Cormorant Garamond'; font-style:italic; font-size:14px;
+    letter-spacing:0; color:#8da3a9; margin-top:3px; }
+  .statrow { display:flex; align-items:center; justify-content:space-between; gap:14px; margin:6px 0; }
+  .statrow span { color:#cfdde0; font-family:'Cinzel'; font-size:15px; }
+  .statrow small { color:#7e949b; font-size:13px; }
+  .statrow button { width:42px; display:inline-block; margin:0; padding:6px; }
+  #lvInfo { color:#a9bdc2; font-size:16px; margin:12px 0; font-family:'Cinzel'; }
+
+  /* ---- lore / epilogue ---- */
+  #lorePanel .panel { max-width:620px; }
+  #loreText { color:#cfdde0; font-size:20px; line-height:1.55; font-style:italic; text-align:left; margin-bottom:18px; white-space:pre-line; }
+  #epilogue { position:fixed; inset:0; z-index:30; display:none; flex-direction:column; align-items:center; justify-content:center;
+    background:#02050a; text-align:center; padding:40px; }
+  #epTitle { font-family:'Cinzel'; font-weight:700; font-size:54px; letter-spacing:14px; color:#dff0f4;
+    text-shadow:0 0 40px rgba(130,190,210,.6); margin-bottom:30px; }
+  #epText { color:#9fb4ba; font-size:23px; font-style:italic; line-height:1.7; max-width:760px; margin-bottom:50px; }
+  #epilogue button { padding:13px 50px; background:none; border:1px solid #4a5c66; color:#d9e4e6;
+    font-family:'Cinzel'; font-size:17px; letter-spacing:3px; cursor:pointer; }
+  #epilogue button:hover { border-color:#7fb2c4; color:#eef8fa; }
+
+  /* ---- title ---- */
+  #title { position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    background:radial-gradient(ellipse at 50% 30%, rgba(40,70,85,.5), rgba(3,6,9,.98) 70%), #04070a; }
+  #title h1 { font-family:'Cinzel'; font-weight:700; font-size:86px; letter-spacing:24px; color:#dceef2;
+    text-shadow:0 0 44px rgba(120,190,215,.55), 0 4px 12px #000; margin-bottom:4px; }
+  #title .tag { color:#7e949b; font-style:italic; font-size:21px; letter-spacing:2px; margin-bottom:42px; }
+  #title button { padding:13px 64px; margin:7px; background:none; border:1px solid #4a5c66; color:#d9e4e6;
+    font-family:'Cinzel'; font-size:19px; letter-spacing:4px; cursor:pointer; transition:all .2s; }
+  #title button:hover { background:rgba(80,130,150,.18); border-color:#8fc2d4; color:#f0fafc; text-shadow:0 0 12px rgba(140,200,220,.7); }
+  #controls { margin-top:44px; color:#5f7077; font-size:15px; line-height:1.85; text-align:center; column-count:2; column-gap:64px; }
+  #controls b { color:#9fb4ba; font-family:'Cinzel'; font-size:12px; letter-spacing:1px; }
+  #resume { position:fixed; inset:0; z-index:15; display:none; align-items:center; justify-content:center;
+    background:rgba(3,6,9,.55); color:#d9e4e6; font-family:'Cinzel'; font-size:24px; letter-spacing:3px; cursor:pointer; }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div id="bars">
+    <div class="bar hp"><div class="fill" id="hpFill"></div></div>
+    <div class="bar br"><div class="fill" id="brFill"></div></div>
+    <div class="bar gl"><div class="fill" id="glFill"></div></div>
+  </div>
+  <div id="tideBox"><canvas id="tideCanvas" width="74" height="74"></canvas><div id="tideWord">EBB</div></div>
+  <div id="nacreBox"><span class="glyph">&#9676;</span><span id="nacreCount">0</span></div>
+  <div id="nacreGain"></div>
+  <div id="flaskBox">
+    <div class="flask"><div class="flaskIcon"><div class="ff" id="ffA"></div></div><span id="flaskA">3</span></div>
+    <div class="flask"><div class="flaskIcon"><div class="ff" id="ffG"></div></div><span id="flaskG">2</span></div>
+    <span id="weaponName">Tide-Sword</span>
+    <span id="spellName" style="color:#8fb4d8;font-size:14px;letter-spacing:1px;margin-left:8px"></span>
+  </div>
+  <div id="bossbar"><div id="bossName"></div><div class="bar"><div id="bossFill"></div></div></div>
+  <div id="prompt"></div>
+  <div id="message"></div>
+  <div id="regionTitle"></div>
+  <div id="banner"></div>
+  <div id="bannerSub"></div>
+  <div id="lowhp"></div>
+  <div id="underwater"></div>
+  <div id="vignette"></div>
+  <div id="fade"></div>
+  <div id="cineTop"></div>
+  <div id="cineBot"></div>
+  <div id="cineText"></div>
+  <div id="cineSkip">SPACE — SKIP</div>
+</div>
+
+<div id="dialog"><div id="dlgName"></div><div id="dlgLine"></div><div id="dlgHint">E &mdash; continue</div></div>
+
+<div class="menu" id="lightMenu">
+  <div class="panel">
+    <h2>LOST LIGHT</h2>
+    <div class="sub" id="lightName"></div>
+    <button id="btnRest">Rest<small>heal, refill flasks; the drowned return</small></button>
+    <button id="btnLevel">Raise the Stranded<small>spend nacre on your six tides</small></button>
+    <button id="btnTravel">Travel the Light-Line<small>pass between kindled lights</small></button>
+    <button id="btnTide">Call the Tide<small>command the Worldtide (needs a shard)</small></button>
+    <button id="btnVerdict" style="display:none">Approach the Verdict<small>the shards are gathered</small></button>
+    <button id="btnLeave">Leave</button>
+  </div>
+</div>
+
+<div class="menu" id="levelMenu">
+  <div class="panel">
+    <h2>RAISE THE STRANDED</h2>
+    <div class="sub">Nacre is spent souls. Spend them.</div>
+    <div id="lvInfo"></div>
+    <div class="statrow"><span>Vigor <small id="sVig"></small></span><small>max HP</small><button data-stat="vig">+</button></div>
+    <div class="statrow"><span>Breath <small id="sBre"></small></span><small>stamina &amp; air</small><button data-stat="bre">+</button></div>
+    <div class="statrow"><span>Sinew <small id="sSin"></small></span><small>tide-sword power</small><button data-stat="sin">+</button></div>
+    <div class="statrow"><span>Poise of Hand <small id="sPoi"></small></span><small>trident power</small><button data-stat="poi">+</button></div>
+    <div class="statrow"><span>Glimmer <small id="sGlm"></small></span><small>max Glim, Knell power</small><button data-stat="glm">+</button></div>
+    <div class="statrow"><span>Dread <small id="sDre"></small></span><small>Pressure Spike power</small><button data-stat="dre">+</button></div>
+    <button id="btnLvBack" style="margin-top:16px">Back</button>
+  </div>
+</div>
+
+<div class="menu" id="travelMenu"><div class="panel"><h2>THE LIGHT-LINE</h2><div class="sub">The keepers' network carries you</div><div id="travelList"></div><button id="btnTrBack">Back</button></div></div>
+
+<div class="menu" id="tideMenu">
+  <div class="panel">
+    <h2>CALL THE TIDE</h2>
+    <div class="sub">A shard-bearer commands the water</div>
+    <button id="btnEbb">Call the Ebb<small>drain the world &mdash; the deep paths open</small></button>
+    <button id="btnFlood">Call the Flood<small>drown the world &mdash; the dead will walk</small></button>
+    <button id="btnTdBack">Back</button>
+  </div>
+</div>
+
+<div class="menu" id="shopMenu"><div class="panel"><h2 id="shopTitle"></h2><div class="sub" id="shopSub"></div><div id="shopList"></div><button id="btnShBack">Leave</button></div></div>
+
+<div class="menu" id="verdictMenu">
+  <div class="panel">
+    <h2>THE VERDICT</h2>
+    <div class="sub">Three shards. One sky. Choose what the water obeys.</div>
+    <button data-end="mend">The Mended Moon<small>restore the Warden; restore death's schedule &mdash; and your own</small></button>
+    <button data-end="still">The Still Sea<small>finish the Clergy's work; no tides, no time, no death</small></button>
+    <button data-end="ninth">The Ninth Tide<small>keep the shards; hang yourself in the sky</small></button>
+    <button data-end="door" id="btnDoor" style="display:none">Open the Door Below<small>the Anglerwife's whisper; give everything back</small></button>
+    <button id="btnVdBack">Not yet</button>
+  </div>
+</div>
+
+<div class="menu" id="lorePanel"><div class="panel"><h2 id="loreTitle"></h2><div id="loreText"></div><button id="btnLoreBack">Return it to the tide</button></div></div>
+
+<div class="menu" id="invMenu"><div class="panel" style="max-width:660px"><h2>WRACK &amp; ARMS</h2><div class="sub" id="invInfo"></div><div id="invList" style="max-height:42vh;overflow-y:auto"></div><div class="sub" style="margin-top:14px">GARB</div><div id="garbList" style="max-height:18vh;overflow-y:auto"></div><button id="btnInvBack">Close</button></div></div>
+
+<div class="menu" id="mapMenu"><div class="panel" style="max-width:680px"><h2>THE SUNDERED SHELF</h2><div class="sub">a chart that will not hold still</div><canvas id="mapCanvas" width="560" height="560" style="width:100%"></canvas><button id="btnMapBack">Close</button></div></div>
+
+<div id="epilogue"><div id="epTitle"></div><div id="epText"></div>
+  <button id="btnEpDone">Remain in the drowned world</button>
+  <button id="btnNG" style="margin-top:12px">Begin the Ninth Cycle &mdash; NG+<br><small style="font-size:13px;color:#7e949b">keep your strength; the world forgets you; everything bites harder</small></button>
+</div>
+
+<div id="title">
+  <h1>MOONWRACK</h1>
+  <div class="tag">The Moon broke, and the sea forgot its master</div>
+  <button id="btnContinue" style="display:none">CONTINUE</button>
+  <button id="btnNew">NEW GAME</button>
+  <div id="controls">
+    <div><b>WASD</b> move &nbsp; <b>MOUSE</b> camera &nbsp; <b>SHIFT</b> sprint</div>
+    <div><b>SPACE</b> dodge roll / swim surge</div>
+    <div><b>LMB</b> light &nbsp; <b>RMB</b> heavy &nbsp; <b>TAB</b> swap &nbsp; <b>I</b> arms</div>
+    <div><b>F</b> pressure spike &nbsp; <b>V</b> mourning knell</div>
+    <div><b>R</b> ambergris (HP) &nbsp; <b>G</b> glimwick (Glim)</div>
+    <div><b>Q</b> lock on &nbsp; <b>E</b> interact &nbsp; <b>ESC</b> mouse</div>
+    <div><b>H</b> saltstrider &nbsp; <b>M</b> chart &nbsp; <b>X</b> cycle spell</div>
+    <div><b>C</b> hold block / tap parry &nbsp; <b>B</b> summon an Echo</div>
+    <div style="margin-top:10px; color:#46565d">Mind the tide-clock. The flats are not yours;<br>you are only borrowing them.</div>
+  </div>
+</div>
+<div id="resume">CLICK TO RESUME</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ============================================================
+   MOONWRACK — a drowned-world souls-like under a shattered moon
+   Implements the GDD in /docs as far as a browser can carry it.
+   ============================================================ */
+
+// ---------- helpers ----------
+const clamp = (v,a,b)=> Math.max(a, Math.min(b,v));
+const clamp01 = v => clamp(v,0,1);
+const lerp = (a,b,t)=> a+(b-a)*t;
+const rand = (a=1,b)=> b===undefined ? Math.random()*a : a+Math.random()*(b-a);
+const smooth = t => { t=clamp01(t); return t*t*(3-2*t); };
+const S = smooth;
+const pick = a => a[Math.floor(Math.random()*a.length)];
+const $ = id => document.getElementById(id);
+
+// ---------- renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.domElement.className = 'game';
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const FOG = { color:0x8fa3ad, near:55, far:480 };
+scene.fog = new THREE.Fog(FOG.color, FOG.near, FOG.far);
+
+const camera = new THREE.PerspectiveCamera(58, innerWidth/innerHeight, 0.1, 2000);
+camera.position.set(0, 10, 60);
+
+// moonlight (the Wracklight)
+const hemi = new THREE.HemisphereLight(0xaec4d4, 0x2c3a38, 1.0);
+scene.add(hemi);
+scene.add(new THREE.AmbientLight(0x5e707c, 0.45));
+const moon = new THREE.DirectionalLight(0xd8e8ff, 1.7);
+moon.position.set(-50, 95, -60);
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048, 2048);
+moon.shadow.camera.left=-70; moon.shadow.camera.right=70;
+moon.shadow.camera.top=70; moon.shadow.camera.bottom=-70;
+moon.shadow.camera.far = 420;
+moon.shadow.bias = -0.0008;
+scene.add(moon); scene.add(moon.target);
+
+// gradient sky
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(1200, 24, 16),
+  new THREE.ShaderMaterial({
+    side:THREE.BackSide, depthWrite:false, fog:false,
+    uniforms:{ top:{value:new THREE.Color(0x1c2738)}, mid:{value:new THREE.Color(0x5e7488)}, bot:{value:new THREE.Color(0x9db0ba)} },
+    vertexShader:`varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader:`uniform vec3 top,mid,bot; varying vec3 vP;
+      void main(){ float h=normalize(vP).y;
+        vec3 c = h>0.1 ? mix(mid,top,smoothstep(0.1,0.65,h)) : mix(bot,mid,smoothstep(-0.05,0.1,h));
+        gl_FragColor=vec4(c,1.0); }`
+  })
+);
+scene.add(sky);
+
+// ---------- THE WRACK (shattered moon ring across the sky) ----------
+const wrackGroup = new THREE.Group();
+{
+  const mat = new THREE.MeshBasicMaterial({ color:0xe8f0f4, fog:false });
+  const dim = new THREE.MeshBasicMaterial({ color:0xb8c8d2, fog:false });
+  for (let i=0;i<46;i++){
+    const a = lerp(-1.65, 1.65, i/45) + rand(-.03,.03);
+    const s = rand(3, 16) * (1 - Math.abs(a)/2.2);
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 0), Math.random()<.5?mat:dim);
+    m.position.set(Math.sin(a)*860, 300 + Math.cos(a)*170 + rand(-25,25), -700 + Math.sin(a*2.3)*70);
+    m.rotation.set(rand(6),rand(6),rand(6));
+    wrackGroup.add(m);
+  }
+  // glow haze behind the ring
+  const cv = document.createElement('canvas'); cv.width=256; cv.height=64;
+  const c = cv.getContext('2d');
+  const g = c.createLinearGradient(0,0,0,64);
+  g.addColorStop(0,'rgba(190,215,230,0)'); g.addColorStop(.5,'rgba(190,215,230,.30)'); g.addColorStop(1,'rgba(190,215,230,0)');
+  c.fillStyle=g; c.fillRect(0,0,256,64);
+  const haze = new THREE.Mesh(new THREE.PlaneGeometry(1900, 360),
+    new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(cv), transparent:true, depthWrite:false, fog:false }));
+  haze.position.set(0, 360, -760);
+  wrackGroup.add(haze);
+}
+scene.add(wrackGroup);
+
+// ---------- THE WORLDTIDE ----------
+const TIDE = { period:360, amp:3.2, mid:0.3 };   // ~6 min full cycle
+let tideT = 300;                                  // start near low water, flooding
+let tideForce = { active:false, level:0 };
+function naturalTide(){ return TIDE.mid + TIDE.amp * Math.sin(tideT / TIDE.period * Math.PI*2); }
+let effTide = naturalTide();
+function tideFlooding(){
+  const target = tideForce.active ? tideForce.level : naturalTide();
+  return target > effTide + 0.02 ? 1 : target < effTide - 0.02 ? -1 : 0;
+}
+function updateTide(dt){
+  tideT = (tideT + dt) % TIDE.period;
+  const target = tideForce.active ? tideForce.level : naturalTide();
+  effTide += (target - effTide) * Math.min(1, dt * 0.12);
+}
+
+// ---------- TERRAIN (the Sundered Shelf) ----------
+const FLATS = [
+  { x:0,    z:40,  r:16, h:4.2 },   // Vigil rise (spawn)
+  { x:62,   z:62,  r:20, h:0.8 },   // King Tide arena (tidal bowl)
+  { x:-10,  z:128, r:10, h:4.0 },   // Choir Isle (Wrackwood light)
+  { x:40,   z:-150,r:12, h:5.6 },   // Saltwatch light
+  { x:-148, z:-30, r:11, h:4.9 },   // Fall light
+  { x:-150, z:-8,  r:16, h:4.6 },   // Heart arena
+  { x:-78,  z:142, r:9,  h:4.0 },   // Mawside light islet
+  { x:-80,  z:170, r:15, h:-1.9 },  // Maw floor arena
+  { x:-20,  z:-175,r:14, h:5.4 },   // Abbess arena (the becalmed fleet)
+  { x:96,   z:-110,r:10, h:7.0 },   // Glasswick Light
+  { x:100,  z:130, r:9,  h:4.2 },   // Lethe Tower-Light islet
+  { x:200,  z:30,  r:8,  h:2.6 },   // Spindle-Gate Light
+  { x:285,  z:30,  r:16, h:2.5 },   // the Vessel's arena (end of the causeway)
+  // tide-vaults — sunken dungeon pits
+  { x:45,   z:95,  r:12, h:-0.5 },
+  { x:-30,  z:-60, r:12, h:0.5 },
+  { x:75,   z:-95, r:12, h:2.0 },
+  { x:-120, z:80,  r:12, h:0.0 },
+  { x:118,  z:150, r:12, h:-1.5 },
+  { x:-10,  z:-185,r:12, h:3.0 },
+];
+function baseH(x, z){
+  let h = 3.0 + Math.sin(x*0.018)*Math.cos(z*0.02)*2.0 + Math.sin(x*0.045+1.3)*Math.sin(z*0.04)*1.0;
+  h -= 11 * S((x-70)/90);                                              // eastern sea
+  h = lerp(h, 5.3 + Math.sin(x*0.05)*0.3, S((-z-100)/50));             // Salt Reaches (N)
+  h = lerp(h, -1.4 + Math.sin(x*0.08)*0.5 + Math.cos(z*0.07)*0.4, S((z-95)/50)); // Wrackwood (S)
+  h = lerp(h, 4.7 + Math.sin(z*0.06)*0.3, S((-x-95)/50));              // Leviathan's Fall (W)
+  h = lerp(h, 6.8 + Math.sin((x-z)*0.15)*0.8, S((x-60)/30)*S((-z-60)/30));        // Glasswick Steps (NE)
+  h = lerp(h, ((Math.floor(x/8)+Math.floor(z/8))%2===0 ? -1.7 : -2.4), S((x-50)/25)*S((z-85)/25)); // Sunken Lethe (SE)
+  h = lerp(h, 0.6, S(clamp01(1-Math.abs(z-30)/6)) * S(clamp01((x-115)/20)));      // the Spindle causeway (E)
+  // tide-gate canyon to the Fall
+  const ct = S(clamp01(1 - Math.abs(z-20)/7));
+  const cx = S(clamp01(Math.min(x+155, -55-x)/14));
+  h = lerp(h, -1.0, ct*cx);
+  // the Maw crater
+  const dm = Math.hypot(x+80, z-170);
+  h = lerp(-1.9, h, S((dm-13)/38));
+  return h;
+}
+function terrainH(x, z){
+  let h = baseH(x, z);
+  for (const f of FLATS){
+    const d = Math.hypot(x-f.x, z-f.z);
+    if (d < f.r) h = lerp(f.h, h, S(d/f.r));
+  }
+  return h;
+}
+function regionAt(x, z){
+  if (Math.hypot(x+80, z-170) < 42) return 'maw';
+  if (x > 140 && Math.abs(z-30) < 45) return 'approach';
+  if (x > 70 && z < -70) return 'glasswick';
+  if (x > 60 && z > 95) return 'lethe';
+  if (x < -95 && z < 80) return 'fall';
+  if (z < -100) return 'reaches';
+  if (z > 95) return 'wood';
+  if (x > 105) return 'shelf';
+  return 'strand';
+}
+const REGION_NAMES = {
+  strand:'THE STRAND OF VIGIL', wood:'THE WRACKWOOD', reaches:'THE SALT REACHES',
+  fall:"LEVIATHAN'S FALL", maw:'THE MAW', shelf:'THE OPEN SHELF',
+  glasswick:'THE GLASSWICK STEPS', lethe:'THE SUNKEN CITY OF LETHE', approach:'THE SPINDLE APPROACH',
+};
+const REGION_POWER = { strand:1, shelf:1, wood:2, reaches:2, lethe:3, glasswick:3, fall:3, maw:4, approach:5 };
+
+// terrain mesh with regional vertex colors
+{
+  const geo = new THREE.PlaneGeometry(1300, 1300, 200, 200);
+  geo.rotateX(-Math.PI/2);
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count*3);
+  const cSand=new THREE.Color(0x8d8878), cSalt=new THREE.Color(0xd9d4c4), cWood=new THREE.Color(0x46523f),
+        cBone=new THREE.Color(0xa39c8b), cMaw=new THREE.Color(0x303640), cRock=new THREE.Color(0x656460),
+        cDeep=new THREE.Color(0x3a5a58), cGlass=new THREE.Color(0x39493f), cLethe=new THREE.Color(0x5a6662);
+  const tmp = new THREE.Color();
+  for (let i=0;i<pos.count;i++){
+    const x=pos.getX(i), z=pos.getZ(i);
+    const h = terrainH(x,z);
+    pos.setY(i,h);
+    tmp.copy(cSand);
+    tmp.lerp(cSalt, S((-z-100)/50));
+    tmp.lerp(cWood, S((z-95)/50));
+    tmp.lerp(cBone, S((-x-95)/50) * (z<80?1:0));
+    tmp.lerp(cMaw, S((42-Math.hypot(x+80,z-170))/20));
+    tmp.lerp(cGlass, S((x-60)/30)*S((-z-60)/30));
+    tmp.lerp(cLethe, S((x-50)/25)*S((z-85)/25));
+    const slope = Math.abs(terrainH(x+1.6,z)-h) + Math.abs(terrainH(x,z+1.6)-h);
+    if (slope > 1.0) tmp.lerp(cRock, clamp01((slope-1.0)*1.2));
+    if (h < 0) tmp.lerp(cDeep, clamp01(-h/6));
+    colors[i*3]=tmp.r; colors[i*3+1]=tmp.g; colors[i*3+2]=tmp.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors,3));
+  geo.computeVertexNormals();
+  var groundMesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors:true, roughness:1 }));
+  groundMesh.receiveShadow = true;
+  scene.add(groundMesh);
+}
+
+// ---------- WATER ----------
+const water = new THREE.Mesh(
+  new THREE.PlaneGeometry(2600, 2600),
+  new THREE.MeshStandardMaterial({ color:0x2e6f72, transparent:true, opacity:0.74, roughness:0.25, metalness:0.15 })
+);
+water.rotation.x = -Math.PI/2;
+water.position.y = effTide;
+scene.add(water);
+// faint second sheet for shimmer
+const waterSheen = new THREE.Mesh(
+  new THREE.PlaneGeometry(2600, 2600),
+  new THREE.MeshBasicMaterial({ color:0x9fd4d8, transparent:true, opacity:0.06, depthWrite:false, blending:THREE.AdditiveBlending })
+);
+waterSheen.rotation.x = -Math.PI/2;
+scene.add(waterSheen);
+
+// ---------- procedural textures (real surfaces, no downloads) ----------
+function makeTex(size, fn){
+  const cv = document.createElement('canvas'); cv.width = cv.height = size;
+  fn(cv.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function speckle(c, s, color, n, r0, r1, a0=.06, a1=.3){
+  c.fillStyle = color;
+  for (let i=0;i<n;i++){
+    c.globalAlpha = rand(a0,a1);
+    c.beginPath(); c.arc(rand(s), rand(s), rand(r0,r1), 0, 7); c.fill();
+  }
+  c.globalAlpha = 1;
+}
+const T = {};
+T.ground = makeTex(512,(c,s)=>{           // wet sand / silt
+  c.fillStyle='#cfcabe'; c.fillRect(0,0,s,s);
+  speckle(c,s,'#aaa496', 2600, .6, 2.4);
+  speckle(c,s,'#e8e2d4', 1600, .5, 1.8);
+  speckle(c,s,'#8d887a', 700, .4, 1.2, .08, .25);
+  c.strokeStyle='#b8b2a4'; c.lineWidth=1;   // ripple lines the tide leaves
+  for (let i=0;i<40;i++){
+    c.globalAlpha = rand(.05,.16);
+    c.beginPath(); const y = rand(s);
+    c.moveTo(0,y);
+    for (let x=0;x<=s;x+=16) c.lineTo(x, y + Math.sin(x*.05 + i)*4);
+    c.stroke();
+  }
+  c.globalAlpha=1;
+});
+T.ground.repeat.set(110,110);
+T.rock = makeTex(256,(c,s)=>{
+  c.fillStyle='#bdbdb8'; c.fillRect(0,0,s,s);
+  speckle(c,s,'#8d8d88', 900, 1, 4);
+  speckle(c,s,'#d8d8d2', 500, .8, 3);
+  c.strokeStyle='#77776f'; c.lineWidth=1.2;
+  for (let i=0;i<26;i++){                   // cracks
+    c.globalAlpha = rand(.15,.4);
+    c.beginPath();
+    let x=rand(s), y=rand(s);
+    c.moveTo(x,y);
+    for (let k=0;k<5;k++){ x+=rand(-26,26); y+=rand(-26,26); c.lineTo(x,y); }
+    c.stroke();
+  }
+  c.globalAlpha=1;
+});
+T.wood = makeTex(256,(c,s)=>{
+  c.fillStyle='#c4b29a'; c.fillRect(0,0,s,s);
+  for (let y=0;y<s;y+=rand(18,30)){          // planks
+    c.fillStyle = `rgba(90,70,50,${rand(.12,.3)})`;
+    c.fillRect(0,y,s,2);
+  }
+  c.strokeStyle='#9a8468';
+  for (let i=0;i<90;i++){                    // grain
+    c.globalAlpha = rand(.08,.25);
+    c.beginPath(); const y=rand(s);
+    c.moveTo(0,y); c.bezierCurveTo(s*.3, y+rand(-6,6), s*.7, y+rand(-6,6), s, y+rand(-4,4));
+    c.stroke();
+  }
+  speckle(c,s,'#7e6850', 70, 1, 3, .1, .3);  // knots & barnacle scars
+  c.globalAlpha=1;
+});
+T.cloth = makeTex(128,(c,s)=>{
+  c.fillStyle='#cfc6b4'; c.fillRect(0,0,s,s);
+  c.strokeStyle='#b0a892'; c.globalAlpha=.5; c.lineWidth=1;
+  for (let i=0;i<s;i+=3){ c.beginPath(); c.moveTo(i,0); c.lineTo(i,s); c.stroke(); }
+  c.strokeStyle='#beb6a0';
+  for (let i=0;i<s;i+=3){ c.beginPath(); c.moveTo(0,i); c.lineTo(s,i); c.stroke(); }
+  c.globalAlpha=1;
+  speckle(c,s,'#9a9280', 120, .5, 1.6, .1, .3);
+});
+T.metal = makeTex(128,(c,s)=>{
+  c.fillStyle='#c2cad0'; c.fillRect(0,0,s,s);
+  c.strokeStyle='#a4aeb6';
+  for (let i=0;i<160;i++){                   // brushed lines
+    c.globalAlpha = rand(.1,.35);
+    const y = rand(s);
+    c.beginPath(); c.moveTo(0,y); c.lineTo(s, y+rand(-2,2)); c.stroke();
+  }
+  speckle(c,s,'#7e8890', 90, .5, 2, .1, .3); // tarnish
+  speckle(c,s,'#e6edf2', 60, .4, 1.4, .1, .3);
+  c.globalAlpha=1;
+});
+T.bone = makeTex(256,(c,s)=>{
+  c.fillStyle='#e8e0cc'; c.fillRect(0,0,s,s);
+  speckle(c,s,'#cfc4a8', 800, 1, 4);
+  speckle(c,s,'#f4eedd', 400, 1, 3);
+  c.strokeStyle='#b8ac90'; c.lineWidth=1;
+  for (let i=0;i<30;i++){                    // age striations
+    c.globalAlpha = rand(.1,.3);
+    c.beginPath(); const x=rand(s);
+    c.moveTo(x,0); c.bezierCurveTo(x+rand(-10,10), s*.3, x+rand(-10,10), s*.7, x+rand(-8,8), s);
+    c.stroke();
+  }
+  c.globalAlpha=1;
+});
+T.salt = makeTex(128,(c,s)=>{
+  c.fillStyle='#efeada'; c.fillRect(0,0,s,s);
+  speckle(c,s,'#ffffff', 700, .4, 1.6, .2, .6);
+  speckle(c,s,'#d4cdb8', 400, .6, 2);
+});
+T.skin = makeTex(128,(c,s)=>{
+  c.fillStyle='#d8c4a8'; c.fillRect(0,0,s,s);
+  speckle(c,s,'#c4ae90', 500, .5, 2);
+  speckle(c,s,'#e8d8c0', 300, .5, 1.6);
+});
+// animated water normal map
+T.waterN = makeTex(256,(c,s)=>{
+  c.fillStyle='#8080ff'; c.fillRect(0,0,s,s);
+  for (let i=0;i<240;i++){
+    const x=rand(s), y=rand(s), r=rand(6,26);
+    const g = c.createRadialGradient(x,y,0,x,y,r);
+    const dx = Math.round(rand(-46,46)), dy = Math.round(rand(-46,46));
+    g.addColorStop(0, `rgba(${128+dx},${128+dy},255,.5)`);
+    g.addColorStop(1, 'rgba(128,128,255,0)');
+    c.fillStyle = g;
+    c.beginPath(); c.arc(x,y,r,0,7); c.fill();
+  }
+});
+T.waterN.repeat.set(18,18);
+
+// ---------- materials helper ----------
+const M = (c, r=0.85, m=0.05, e=0, ec=0xffffff, map=null) => {
+  const mat = new THREE.MeshStandardMaterial({ color:c, roughness:r, metalness:m });
+  if (e){ mat.emissive = new THREE.Color(ec); mat.emissiveIntensity = e; }
+  if (map) mat.map = map;
+  return mat;
+};
+const Mwood  = (c=0x9a8670)=> M(c,.92,.02,0,0xffffff,T.wood);
+const Mrock  = (c=0x9d9d96)=> M(c,.95,.02,0,0xffffff,T.rock);
+const Mbone  = (c=0xe2d8c2)=> M(c,.82,.02,0,0xffffff,T.bone);
+const Mcloth = (c=0xc4baa2)=> M(c,.96,0,0,0xffffff,T.cloth);
+const Msalt  = (c=0xf2ede0)=> M(c,.85,.05,0,0xffffff,T.salt);
+
+// stars above the Wrack
+{
+  const N=420, arr=new Float32Array(N*3);
+  for (let i=0;i<N;i++){
+    const a=rand(Math.PI*2), e2=rand(.06,1.4);
+    arr[i*3]=Math.cos(a)*Math.cos(e2)*1100;
+    arr[i*3+1]=Math.sin(e2)*1100;
+    arr[i*3+2]=Math.sin(a)*Math.cos(e2)*1100;
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(arr,3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color:0xdde8f0, size:2.2, fog:false, transparent:true, opacity:.8 })));
+}
+
+// retrofit the detail maps onto terrain & water (created above)
+groundMesh.material.map = T.ground;
+groundMesh.material.needsUpdate = true;
+water.material.normalMap = T.waterN;
+water.material.normalScale = new THREE.Vector2(.45,.45);
+water.material.needsUpdate = true;
+
+// ---------- platforms (dock, flotilla deck) ----------
+let flotillaDeckY = 3.2;
+const platforms = [
+  { x1:95, x2:142, z1:-25, z2:-15, y:()=> 4.0 },                 // the long dock
+  { x1:142, x2:166, z1:-32, z2:-8, y:()=> flotillaDeckY },       // merchant ship deck
+];
+function groundAt(x, z){
+  let g = terrainH(x, z);
+  for (const p of platforms){
+    if (x>=p.x1 && x<=p.x2 && z>=p.z1 && z<=p.z2) g = Math.max(g, p.y());
+  }
+  return g;
+}
+function depthAt(x, z){ return effTide - groundAt(x, z); }
+
+// ---------- colliders ----------
+const colliders = [];
+function addCollider(x,z,r){ colliders.push({x,z,r}); }
+
+// ---------- THE SPINDLE (far landmark) ----------
+{
+  const g = new THREE.Group();
+  const outer = new THREE.Mesh(new THREE.CylinderGeometry(30,34,600,18,1,true),
+    new THREE.MeshBasicMaterial({ color:0x7fd0d4, transparent:true, opacity:0.13, side:THREE.DoubleSide, depthWrite:false, blending:THREE.AdditiveBlending, fog:false }));
+  outer.position.y = 280; g.add(outer);
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(9,9,600,12,1,true),
+    new THREE.MeshBasicMaterial({ color:0xc8f0f2, transparent:true, opacity:0.20, depthWrite:false, blending:THREE.AdditiveBlending, fog:false }));
+  core.position.y = 280; g.add(core);
+  const shard = new THREE.Mesh(new THREE.IcosahedronGeometry(34,0), new THREE.MeshBasicMaterial({ color:0xeaf4f8, fog:false }));
+  shard.position.y = 600; g.add(shard);
+  g.position.set(540, -8, 30);
+  scene.add(g);
+}
+
+// ---------- scenery builders ----------
+const driftPoints = [];   // animated point clouds
+const kelps = [];          // swaying kelp refs
+const bells = [];          // tide-stake bells (cosmetic ring on flood)
+
+function makeWreck(x, z, ry, sx=10, sy=4, sz=3.4, ruined=true){
+  const g = new THREE.Group();
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), Mwood(0x9a8064));
+  hull.position.y = sy*0.32; g.add(hull);
+  const keelBow = new THREE.Mesh(new THREE.ConeGeometry(sz*0.5, sx*0.3, 4), Mwood(0x8a7258));
+  keelBow.rotation.z = -Math.PI/2; keelBow.position.set(sx*0.62, sy*0.32, 0); g.add(keelBow);
+  if (!ruined || Math.random()<.6){
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(.14,.2, sy*2.6, 6), Mwood(0x7a6650));
+    mast.position.set(rand(-sx*.2,sx*.2), sy*1.4, 0);
+    mast.rotation.z = ruined ? rand(-.5,.5) : 0;
+    g.add(mast);
+  }
+  g.position.set(x, terrainH(x,z) + (ruined? rand(-.6,0) : 0), z);
+  g.rotation.y = ry; g.rotation.z = ruined ? rand(-.22,.22) : 0;
+  g.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; } });
+  scene.add(g);
+  addCollider(x, z, Math.max(sx,sz)*0.42);
+  return g;
+}
+function makeTideStake(x, z){
+  const g = new THREE.Group();
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(.08,.12,5,6), Mwood(0x84705a));
+  post.position.y = 2.5; g.add(post);
+  const bell = new THREE.Mesh(new THREE.SphereGeometry(.22,8,6,0,Math.PI*2,0,Math.PI*.6), M(0x8a8a72,.4,.7));
+  bell.position.y = 5; bell.rotation.x = Math.PI; g.add(bell);
+  g.position.set(x, terrainH(x,z), z);
+  scene.add(g);
+  bells.push({ g, bell, rung:0 });
+}
+function makeKelp(x, z){
+  const g = new THREE.Group();
+  const h = rand(8, 14);
+  const stalk = new THREE.Mesh(new THREE.CylinderGeometry(.1,.22,h,5), M(0x3c5236,.95));
+  stalk.position.y = h/2; g.add(stalk);
+  for (let i=1;i<4;i++){
+    const fr = new THREE.Mesh(new THREE.ConeGeometry(rand(.7,1.3), rand(1.6,2.6), 5), M(0x4a6840,.95));
+    fr.position.y = h*i/4 + rand(-.5,.5);
+    fr.rotation.z = rand(-1,1); fr.rotation.x = rand(-.6,.6);
+    g.add(fr);
+  }
+  if (Math.random()<.3){
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(.14,6,6), M(0x66d8c8,.4,0,2.4,0x55d0c0));
+    glow.position.y = rand(2, h-1); g.add(glow);
+  }
+  g.position.set(x, terrainH(x,z), z);
+  g.rotation.y = rand(Math.PI*2);
+  g.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
+  scene.add(g);
+  kelps.push({ g, ph:rand(Math.PI*2) });
+  addCollider(x, z, .4);
+}
+function makeSaltPillar(x, z){
+  const s = rand(1, 3.4);
+  const m = new THREE.Mesh(new THREE.ConeGeometry(s*.5, s*2.4, 6), Msalt());
+  m.position.set(x, terrainH(x,z)+s*1.0, z);
+  m.rotation.y = rand(Math.PI*2);
+  m.castShadow = m.receiveShadow = true;
+  scene.add(m);
+  addCollider(x, z, s*.5);
+}
+function makeSaltStatue(x, z){
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(.3,.42,1.5,6), Msalt(0xf4efe2));
+  body.position.y = .95; g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.24,8,6), Msalt(0xf8f3e6));
+  head.position.y = 1.95; g.add(head);
+  g.position.set(x, terrainH(x,z), z);
+  g.rotation.y = rand(Math.PI*2); g.rotation.z = rand(-.12,.12);
+  g.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
+  scene.add(g);
+}
+function makeRock(x, z, c=0x8d8f94){
+  const s = rand(.8, 2.8);
+  const r = new THREE.Mesh(new THREE.DodecahedronGeometry(s,0), Mrock(c));
+  r.position.set(x, terrainH(x,z)+s*.3, z);
+  r.rotation.set(rand(6),rand(6),rand(6));
+  r.castShadow = r.receiveShadow = true;
+  scene.add(r);
+  addCollider(x,z,s*.75);
+}
+
+// ---- Strand of Vigil: wrecks, stakes, graves
+makeWreck(30, 14, .6); makeWreck(78, 36, -1.2, 14, 5, 4); makeWreck(50, -18, 2.2);
+makeWreck(86, 70, .3, 8, 3, 3); makeWreck(20, 75, 1.7);
+for (const [x,z] of [[88,30],[92,52],[85,4],[90,-22],[12,58],[40,32]]) makeTideStake(x,z);
+for (let i=0;i<10;i++) makeRock(rand(-30,60), rand(-40,90));
+// King Tide arena: ring of broken hulls
+for (let i=0;i<9;i++){
+  const a = (i/9)*Math.PI*2;
+  makeWreck(62+Math.cos(a)*18, 62+Math.sin(a)*18, a+Math.PI/2, rand(6,9), rand(3,5), 3, true);
+}
+
+// ---- Wrackwood: kelp cathedral
+for (let i=0;i<110;i++){
+  const x = rand(-70,70), z = rand(100,200);
+  if (Math.hypot(x+80,z-170)<40) continue;          // not in the Maw
+  if (Math.hypot(x+10,z-128)<11) continue;          // not on Choir Isle
+  if (FLATS.some(f=>Math.hypot(x-f.x,z-f.z)<f.r)) continue;
+  makeKelp(x,z);
+}
+// ---- Salt Reaches: pillars, statues, the becalmed fleet
+for (let i=0;i<26;i++) makeSaltPillar(rand(-60,80), rand(-200,-110));
+for (let i=0;i<14;i++) makeSaltStatue(rand(-50,70), rand(-190,-115));
+makeWreck(20,-140, .4, 16, 6, 5, false); makeWreck(-8,-160, 2.4, 13, 5, 4, false); makeWreck(48,-175, 1.1, 11, 4, 4, false);
+
+// ---- Leviathan's Fall: the ribcage of Amphal + bone city
+{
+  const boneM = Mbone(0xf0e6d0);
+  for (let i=0;i<8;i++){
+    const sc = 1 - i*0.07;
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(15*sc, .9*sc, 7, 16, Math.PI), boneM);
+    const z = -8 + (i-3.5)*5.5;
+    rib.position.set(-150, terrainH(-150,z)+.5, z);
+    rib.castShadow = true;
+    scene.add(rib);
+  }
+  // skull
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(11, 12, 10), boneM);
+  skull.scale.set(1.25, .85, 1);
+  skull.position.set(-150, terrainH(-150,-40)+5, -42);
+  skull.castShadow = true;
+  scene.add(skull);
+  addCollider(-150,-42, 10);
+  for (const s of [-1,1]){
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(1.8,8,8), M(0x14181c,1));
+    eye.position.set(-150+s*5.5, terrainH(-150,-40)+7, -33.5);
+    scene.add(eye);
+  }
+  // scrimshaw huts
+  for (let i=0;i<9;i++){
+    const x = -150+rand(-26,26), z = rand(-60,30);
+    if (Math.hypot(x+150, z+8) < 17) continue;
+    const hh = rand(2,3.4);
+    const hut = new THREE.Mesh(new THREE.BoxGeometry(rand(2.4,4), hh, rand(2.4,4)), Mrock(0xb0a690));
+    hut.position.set(x, terrainH(x,z)+hh/2, z);
+    hut.rotation.y = rand(Math.PI*2);
+    hut.castShadow = hut.receiveShadow = true;
+    scene.add(hut);
+    addCollider(x,z,2);
+  }
+}
+// ---- the Maw: black rocks + photophores
+for (let i=0;i<16;i++){
+  const a = rand(Math.PI*2), d = rand(16,38);
+  makeRock(-80+Math.cos(a)*d, 170+Math.sin(a)*d, 0x4a4e58);
+}
+for (let i=0;i<10;i++){
+  const a = rand(Math.PI*2), d = rand(8,30);
+  const x=-80+Math.cos(a)*d, z=170+Math.sin(a)*d;
+  const p = new THREE.Mesh(new THREE.SphereGeometry(.16,6,6), M(0x46e0d4,.4,0,3,0x3ed8cc));
+  p.position.set(x, terrainH(x,z)+rand(.5,2.5), z);
+  scene.add(p);
+}
+// ---- canyon rocks
+makeRock(-70, 26, 0x8a8880); makeRock(-120, 13, 0x8a8880); makeRock(-95, 27, 0x8a8880);
+
+// ---- the Glasswick Steps: shards of black tide-glass
+for (let i=0;i<30;i++){
+  const x = rand(75,150), z = rand(-160,-75);
+  if (FLATS.some(f=>Math.hypot(x-f.x,z-f.z)<f.r)) continue;
+  const s = rand(1.2,4.5);
+  const shard = new THREE.Mesh(new THREE.ConeGeometry(s*.32, s*2.2, 5), M(0x2c3a34,.25,.6,.25,0x4a8a7a));
+  shard.position.set(x, terrainH(x,z)+s*.9, z);
+  shard.rotation.set(rand(-.25,.25), rand(Math.PI*2), rand(-.25,.25));
+  shard.castShadow = true;
+  scene.add(shard);
+  addCollider(x,z,s*.32);
+}
+// ---- the Sunken City of Lethe: drowned blocks and dead windows
+for (let i=0;i<26;i++){
+  const x = rand(65,135), z = rand(100,190);
+  if (FLATS.some(f=>Math.hypot(x-f.x,z-f.z)<f.r)) continue;
+  const hh = rand(3,7), ww = rand(3,5.5);
+  const ruin = new THREE.Mesh(new THREE.BoxGeometry(ww, hh, ww), Mrock(0x8a948e));
+  ruin.position.set(x, terrainH(x,z)+hh*.32, z);
+  ruin.rotation.y = Math.floor(rand(4))*Math.PI/2 + rand(-.06,.06);
+  ruin.rotation.z = rand(-.08,.08);
+  ruin.castShadow = ruin.receiveShadow = true;
+  scene.add(ruin);
+  addCollider(x,z,ww*.6);
+}
+// ---- the Spindle causeway: ancient pylons marching east
+for (let x=130; x<=280; x+=14){
+  const py = new THREE.Mesh(new THREE.CylinderGeometry(.7,1,9,7), Mrock(0xa8a496));
+  py.position.set(x, terrainH(x,24)+3, 24);
+  py.castShadow = true;
+  scene.add(py);
+  const py2 = py.clone(); py2.position.z = 36; py2.position.y = terrainH(x,36)+3;
+  scene.add(py2);
+  addCollider(x,24,.9); addCollider(x,36,.9);
+}
+// ---- tide-vaults: sunken dungeon pits with obelisks
+const VAULTS = [
+  { x:45,  z:95 }, { x:-30, z:-60 }, { x:75,  z:-95 },
+  { x:-120,z:80 }, { x:118, z:150 }, { x:-10, z:-185 },
+];
+for (const v of VAULTS){
+  for (let i=0;i<8;i++){
+    const a = (i/8)*Math.PI*2;
+    makeRock(v.x+Math.cos(a)*11.4, v.z+Math.sin(a)*11.4, 0x55585e);
+  }
+  const ob = new THREE.Mesh(new THREE.BoxGeometry(1,5.5,1), Mrock(0x6a6e76));
+  ob.position.set(v.x, terrainH(v.x,v.z)+2.7, v.z);
+  ob.castShadow = true;
+  scene.add(ob);
+  const obGlow = new THREE.Mesh(new THREE.SphereGeometry(.18,7,7), M(0x46e0d4,.4,0,2.6,0x3ed8cc));
+  obGlow.position.set(v.x, terrainH(v.x,v.z)+5.7, v.z);
+  scene.add(obGlow);
+  addCollider(v.x, v.z, .9);
+}
+
+// ---- The Driftcourt Flotilla (moored hub) ----
+const flotilla = new THREE.Group();
+{
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(24, 5, 9), Mwood(0x967e62));
+  hull.position.y = -1; flotilla.add(hull);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(24, .5, 9), Mwood(0xb09678));
+  deck.position.y = 1.6; flotilla.add(deck);
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(6, 3.4, 6.4), Mwood(0x9c8266));
+  cabin.position.set(-7, 3.4, 0); flotilla.add(cabin);
+  for (const mx of [-1, 6]){
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(.16,.24, 16, 6), Mwood(0x7a6650));
+    mast.position.set(mx, 9, 0); flotilla.add(mast);
+    const sail = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 6), Mcloth(0xd6cab0));
+    sail.material.side = THREE.DoubleSide;
+    sail.position.set(mx, 10, 0); sail.rotation.y = Math.PI/2;
+    flotilla.add(sail);
+  }
+  const lamp = new THREE.PointLight(0xffc880, 1.6, 22, 1.4);
+  lamp.position.set(2, 4, 0); flotilla.add(lamp);
+  // a second, smaller hull lashed alongside
+  const h2 = new THREE.Mesh(new THREE.BoxGeometry(12, 3.6, 5), Mwood(0x8e785e));
+  h2.position.set(4, -1, 8); flotilla.add(h2);
+  flotilla.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; } });
+  flotilla.position.set(154, 3.2, -20);
+  scene.add(flotilla);
+}
+// the dock out to it
+{
+  const dockM = Mwood(0xa08a6a);
+  for (let x=96; x<=140; x+=4.4){
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(4.6, .4, 4), dockM);
+    plank.position.set(x, 4.0, -20);
+    plank.castShadow = plank.receiveShadow = true;
+    scene.add(plank);
+    const pile = new THREE.Mesh(new THREE.CylinderGeometry(.22,.26, 12, 6), Mwood(0x7e6a52));
+    pile.position.set(x, -1, -22.2);
+    scene.add(pile);
+  }
+}
+
+// ---- drifting silver motes (wrackfall) ----
+{
+  const N=260, arr=new Float32Array(N*3);
+  for (let i=0;i<N;i++){ arr[i*3]=rand(-160,160); arr[i*3+1]=rand(2,26); arr[i*3+2]=rand(-200,200); }
+  const pg=new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(arr,3));
+  const pts=new THREE.Points(pg, new THREE.PointsMaterial({ color:0xd8e8ee, size:.3, transparent:true, opacity:.6 }));
+  scene.add(pts);
+  driftPoints.push({ pts, ymin:2, ymax:26, speed:-0.5 });   // falls gently
+}
+
+// ============================================================
+// PART 2 — characters, player, enemies, bosses
+// ============================================================
+
+// ---------- canvas-sprite helpers ----------
+function textSprite(text, color='#dff0f4', size=46){
+  const cv = document.createElement('canvas'); cv.width=256; cv.height=96;
+  const c = cv.getContext('2d');
+  c.font = `bold ${size}px Cinzel, serif`;
+  c.textAlign='center'; c.textBaseline='middle';
+  c.shadowColor='rgba(0,0,0,.9)'; c.shadowBlur=8;
+  c.fillStyle = color;
+  c.fillText(text, 128, 48);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:new THREE.CanvasTexture(cv), transparent:true, depthWrite:false }));
+  s.scale.set(2.4,.9,1);
+  return s;
+}
+const dmgNumbers = [];
+function spawnDmg(pos, amount, color='#cfe8ee'){
+  const s = textSprite(String(Math.round(amount)), color, 48);
+  s.position.copy(pos).add(new THREE.Vector3(rand(-.3,.3), 1.9, rand(-.3,.3)));
+  scene.add(s);
+  dmgNumbers.push({ s, t:0 });
+}
+function barSprite(){
+  const cv = document.createElement('canvas'); cv.width=64; cv.height=8;
+  const c = cv.getContext('2d');
+  const tex = new THREE.CanvasTexture(cv);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, transparent:true, depthWrite:false }));
+  s.scale.set(1.3,.16,1);
+  return { s, draw(frac){
+    c.clearRect(0,0,64,8);
+    c.fillStyle='rgba(8,12,16,.8)'; c.fillRect(0,0,64,8);
+    c.fillStyle='#9c3a30'; c.fillRect(1,1,62*clamp01(frac),6);
+    tex.needsUpdate = true;
+  }};
+}
+const lockMarker = (()=>{
+  const cv = document.createElement('canvas'); cv.width=cv.height=64;
+  const c = cv.getContext('2d');
+  c.strokeStyle='#bfe4ee'; c.lineWidth=5;
+  c.shadowColor='#5e94a8'; c.shadowBlur=10;
+  c.beginPath(); c.moveTo(32,6); c.lineTo(58,32); c.lineTo(32,58); c.lineTo(6,32); c.closePath(); c.stroke();
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:new THREE.CanvasTexture(cv), transparent:true, depthWrite:false }));
+  s.scale.setScalar(.55); s.visible=false;
+  scene.add(s);
+  return s;
+})();
+
+// ---------- humanoid factory ----------
+function makeHumanoid(o={}){
+  const { armor=0x4d5662, skin=0x8d7a64, accent=0x39322a, scale=1, weapon=null,
+          robe=false, shell=false, lure=false, photophores=false, crown=false, eyeGlow=0, slump=false } = o;
+  const g = new THREE.Group();
+  const parts = {};
+  const armorM = M(armor,.55,.4,0,0xffffff,T.metal), skinM = M(skin,.9,.02,0,0xffffff,T.skin), accM = M(accent,.92,.02,0,0xffffff,T.cloth);
+
+  parts.torso = new THREE.Mesh(new THREE.CylinderGeometry(.30,.38,.92,8), armorM);
+  parts.torso.position.y = 1.16; g.add(parts.torso);
+  const skirt = new THREE.Mesh(new THREE.CylinderGeometry(.38, robe? .62 : .46, robe? .9 : .34, 8), accM);
+  skirt.position.y = robe? .45 : .62; g.add(skirt);
+
+  parts.head = new THREE.Group(); parts.head.position.y = 1.84;
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(.21,10,8), skinM);
+  parts.head.add(skull);
+  const helm = new THREE.Mesh(new THREE.SphereGeometry(.235,10,8,0,Math.PI*2,0,Math.PI*.62), robe? accM : armorM);
+  helm.position.y = .03; parts.head.add(helm);
+  if (!robe && !eyeGlow){
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(.2,.05,.06), M(0x14181c,.6));
+    visor.position.set(0,.02,.2); parts.head.add(visor);
+  }
+  if (crown){
+    for (let i=0;i<5;i++){
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(.05,.4,5), M(0xd8e4ea,.4,.6));
+      const a = (i/5)*Math.PI*2;
+      sp.position.set(Math.cos(a)*.18, .22, Math.sin(a)*.18);
+      sp.rotation.z = -Math.cos(a)*.5; sp.rotation.x = Math.sin(a)*.5;
+      parts.head.add(sp);
+    }
+  }
+  if (eyeGlow){
+    parts.eyes = [];
+    for (const s of [-1,1]){
+      const e = new THREE.Mesh(new THREE.SphereGeometry(.035,6,6), M(0x000000,1,0,eyeGlow,0x4ae8dc));
+      e.position.set(s*.09,.02,.18); parts.head.add(e); parts.eyes.push(e);
+    }
+  }
+  g.add(parts.head);
+
+  function limb(len,r1,r2,mat){
+    const pivot = new THREE.Group();
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,len,6), mat);
+    m.position.y = -len/2; m.castShadow = true;
+    pivot.add(m);
+    return pivot;
+  }
+  parts.armR = limb(.62,.09,.07,armorM); parts.armR.position.set(.44,1.56,0); g.add(parts.armR);
+  parts.armL = limb(.62,.09,.07,armorM); parts.armL.position.set(-.44,1.56,0); g.add(parts.armL);
+  parts.legR = limb(.66,.11,.08,accM); parts.legR.position.set(.16,.66,0); g.add(parts.legR);
+  parts.legL = limb(.66,.11,.08,accM); parts.legL.position.set(-.16,.66,0); g.add(parts.legL);
+  for (const a of [parts.armR, parts.armL]){
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(.075,7,6), skinM);
+    hand.position.y = -.62; a.add(hand);
+  }
+  for (const lp of [parts.legR, parts.legL]){
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(.16,.09,.27), accM);
+    foot.position.set(0,-.68,.06); lp.add(foot);
+  }
+  for (const s of [-1,1]){
+    const sh = new THREE.Mesh(new THREE.SphereGeometry(.14,8,6), armorM);
+    sh.position.set(s*.44,1.56,0); g.add(sh);
+  }
+  if (shell){
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(.62,10,8,0,Math.PI*2,0,Math.PI*.55), M(0x6a6052,.9));
+    dome.position.set(0,1.45,-.3); dome.rotation.x = -.5; g.add(dome);
+  }
+  if (lure){
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(.025,.04,1.1,5), M(0x2a2f33,.9));
+    stalk.position.set(0,.55,.18); stalk.rotation.x = .5;
+    parts.head.add(stalk);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(.16,8,8), M(0xffd9a0,.3,0,3.2,0xffc070));
+    bulb.position.set(0,1.05,.5);
+    parts.head.add(bulb);
+    const ll = new THREE.PointLight(0xffc070, 1.6, 9, 1.6);
+    ll.position.copy(bulb.position);
+    parts.head.add(ll);
+    parts.lureBulb = bulb; parts.lureLight = ll;
+  }
+  if (photophores){
+    for (let i=0;i<7;i++){
+      const ph = new THREE.Mesh(new THREE.SphereGeometry(.035,5,5), M(0x000000,1,0,2.6,0x46e0d4));
+      ph.position.set(rand(-.3,.3), rand(.5,1.7), rand(-.25,.3));
+      g.add(ph);
+    }
+  }
+  // weapons
+  function bladeWeapon(big){
+    const w = new THREE.Group();
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(.055, big?1.75:1.05, .15), M(0xbcc6cc,.35,.85));
+    blade.position.y = (big?1.75:1.05)/2 + .12; blade.castShadow = true;
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(.3,.05,.08), M(0x7e98a4,.4,.85));
+    guard.position.y = .1;
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.2,6), M(0x352a20,.9));
+    w.add(blade, guard, grip);
+    return w;
+  }
+  function tridentWeapon(){
+    const w = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.03,.04,1.7,6), M(0x3e4a44,.7,.4));
+    shaft.position.y = .55;
+    w.add(shaft);
+    for (const px of [-.09,0,.09]){
+      const prong = new THREE.Mesh(new THREE.ConeGeometry(.035,.4,5), M(0xa8c4c8,.3,.85));
+      prong.position.set(px, 1.55, 0);
+      w.add(prong);
+    }
+    return w;
+  }
+  function clubWeapon(){
+    const w = new THREE.Group();
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(.16,.22,.8,7), M(0x4a4234,.95));
+    head.position.y = .85;
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(.05,.06,.9,6), M(0x352a20,.95));
+    grip.position.y = .3;
+    w.add(head, grip);
+    return w;
+  }
+  function harpoonWeapon(){
+    const w = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.025,.035,1.5,5), M(0x4a4338,.9));
+    shaft.position.y = .5; w.add(shaft);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(.05,.3,5), M(0x9cb0b8,.4,.8));
+    tip.position.y = 1.35; w.add(tip);
+    return w;
+  }
+  if (weapon){
+    const builders = { sword:()=>bladeWeapon(false), greatblade:()=>bladeWeapon(true), trident:tridentWeapon, club:clubWeapon, harpoon:harpoonWeapon };
+    const w = builders[weapon]();
+    w.position.y = -.6;
+    parts.armR.add(w);
+    parts.weapon = w;
+  }
+  g.traverse(obj=>{ if(obj.isMesh) obj.castShadow = true; });
+  g.scale.setScalar(scale);
+  if (slump) parts.torso.rotation.x = .22;
+  return { group:g, parts, mats:{ armorM, skinM, accM } };
+}
+
+// ---------- quadruped factory (hounds, the saltstrider) ----------
+function makeBeast(o={}){
+  const { color=0x6a6052, scale=1, long=false } = o;
+  const g = new THREE.Group();
+  const parts = {};
+  const bodyM = M(color,.9,.05,0,0xffffff,T.skin), darkM = M(0x3a342c,.9,.02,0,0xffffff,T.skin);
+  const legLen = long ? 1.7 : .72;
+  const bodyY = legLen + .25;
+  parts.torso = new THREE.Mesh(new THREE.BoxGeometry(1.25,.55,.5), bodyM);
+  parts.torso.position.y = bodyY; g.add(parts.torso);
+  // neck+head pivot doubles as the shared "attack arm" so Foe animations work
+  parts.armR = new THREE.Group(); parts.armR.position.set(.6, bodyY+.15, 0);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.24,8,7), bodyM);
+  head.position.set(.3,.1,0); parts.armR.add(head);
+  const jaw = new THREE.Mesh(new THREE.ConeGeometry(.12,.42,5), darkM);
+  jaw.rotation.z = -Math.PI/2; jaw.position.set(.56,.02,0); parts.armR.add(jaw);
+  for (const s of [-1,1]){
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(.04,5,5), M(0x000000,1,0,2.2,0x9fe8dc));
+    eye.position.set(.42,.2,s*.1); parts.armR.add(eye);
+  }
+  g.add(parts.armR);
+  parts.armL = new THREE.Group(); g.add(parts.armL);   // stub so shared anims don't crash
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(.09,.7,5), bodyM);
+  tail.rotation.z = Math.PI/2 + .3; tail.position.set(-.75, bodyY+.05, 0); g.add(tail);
+  function leg(x,z){
+    const pv = new THREE.Group();
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(.07,.05,legLen,5), darkM);
+    m.position.y = -legLen/2; m.castShadow = true;
+    pv.add(m);
+    pv.position.set(x, bodyY-.1, z);
+    g.add(pv);
+    return pv;
+  }
+  parts.legR = leg(.45,.22); parts.legL = leg(.45,-.22);
+  parts.legR2 = leg(-.45,-.22); parts.legL2 = leg(-.45,.22);
+  parts.head = parts.armR;
+  g.traverse(ob=>{ if(ob.isMesh) ob.castShadow = true; });
+  g.scale.setScalar(scale);
+  return { group:g, parts };
+}
+
+// ---------- the armory of the drowned world (generated weapons) ----------
+const WCLASSES = {
+  'Tide-Sword': { dmg:10, scale:2.0, heavy:1.9, spd:1.0,  reach:2.8, wadePen:1.3,  stat:'sin', costM:1 },
+  'Trident':    { dmg:9,  scale:2.0, heavy:1.7, spd:1.0,  reach:3.3, wadePen:1.0,  stat:'poi', costM:1 },
+  'Greatblade': { dmg:16, scale:2.6, heavy:2.1, spd:.72,  reach:3.5, wadePen:1.45, stat:'sin', costM:1.5 },
+  'Reefdagger': { dmg:6,  scale:1.6, heavy:1.6, spd:1.45, reach:2.1, wadePen:1.1,  stat:'poi', costM:.7 },
+  'Wrackscythe':{ dmg:12, scale:2.2, heavy:2.0, spd:.85,  reach:3.3, wadePen:1.35, stat:'dre', costM:1.25 },
+  'Bellhammer': { dmg:15, scale:2.4, heavy:2.2, spd:.75,  reach:2.7, wadePen:1.4,  stat:'sin', costM:1.4 },
+  'Tidespear':  { dmg:9,  scale:1.9, heavy:1.7, spd:1.1,  reach:3.7, wadePen:1.0,  stat:'poi', costM:.9 },
+  'Moonstaff':  { dmg:8,  scale:1.9, heavy:1.8, spd:.95,  reach:2.7, wadePen:1.2,  stat:'glm', costM:1 },
+};
+const WMATS = [
+  ['Driftwood',.85,0x9a8064], ['Whalebone',.95,0xe8dfca], ['Brinesteel',1.0,0xbcc6cc],
+  ['Coral',.92,0xd89a8a], ['Wrack-Iron',1.06,0x8a93a0], ['Nacre-Laid',1.12,0xe8f0f2],
+  ['Moonglass',1.2,0x9fd4d8], ['Leviathan-Ivory',1.28,0xf4eedd],
+];
+const WEPI = [
+  [null,'',''],
+  ['ebb','of the Ebb','+25% damage while the tide is low'],
+  ['flood','of the Flood','+25% damage while the tide is high'],
+  ['drowned','of the Drowned','strikes fester with brinerot'],
+  ['rending','of Rending','every third strike tears for bonus damage'],
+  ['breath','of Breath','attacks cost less stamina'],
+  ['mourning','of Mourning','your Knell tolls half again as hard'],
+  ['lightless','of the Lightless','+20% damage in the Maw and the Wrackwood'],
+  ['nacre','of Nacre','slain foes yield more nacre'],
+  ['thirsting','of Thirsting','each strike sips Glim from the wound'],
+  ['still','of the Still Sea','strikes becalm foes, slowing them'],
+  ['pilot','of the Pilot','+8% damage, always — the office remembers'],
+];
+const WTIERS = [
+  ['Drift','#9aa4a8'], ['Brine','#d9e4e6'], ['Nacre','#8fd4d8'],
+  ['Moonwrought','#e8d8a8'], ['Pilot','#c9a8e8'],
+];
+function genWeapon(power, opts={}){
+  power = Math.max(1, Math.round(power));
+  const clsName = opts.cls || pick(Object.keys(WCLASSES));
+  const c = WCLASSES[clsName];
+  const mat = opts.mat || WMATS[clamp(Math.floor(rand(0, power+2.5)), 0, WMATS.length-1)];
+  const epi = opts.epi || ((power < 2 && Math.random() < .4) ? WEPI[0] : pick(WEPI.slice(1)));
+  const tier = clamp(power, 1, 5);
+  return {
+    name: (mat[0] + ' ' + clsName + ' ' + epi[1]).trim(),
+    cls: clsName,
+    dmg: Math.round(c.dmg * mat[1] * (1 + .16*(power-1)) * rand(.95,1.1)),
+    scale: +(c.scale * (1 + .05*(power-1))).toFixed(2),
+    heavy: c.heavy, spd: c.spd, reach: c.reach, wadePen: c.wadePen,
+    stat: c.stat, costM: c.costM,
+    fx: epi[0], fxDesc: epi[2], tier, color: mat[2],
+  };
+}
+function starterSword(){
+  return { name:'Brinesteel Tide-Sword', cls:'Tide-Sword', dmg:10, scale:2.0, heavy:1.9, spd:1,
+    reach:2.8, wadePen:1.3, stat:'sin', costM:1, fx:null, fxDesc:'', tier:1, color:0xbcc6cc };
+}
+function pilotsTrident(){
+  return { name:"Pilot's Trident", cls:'Trident', dmg:11, scale:2.1, heavy:1.7, spd:1,
+    reach:3.4, wadePen:1.0, stat:'poi', costM:1, fx:'pilot', fxDesc:WEPI[11][2], tier:3, color:0x9fd4d8 };
+}
+function vesselsBlade(){
+  return { name:'Moonglass Greatblade of the Ninth Tide', cls:'Greatblade', dmg:26, scale:3.1, heavy:2.1, spd:.75,
+    reach:3.6, wadePen:1.2, stat:'sin', costM:1.4, fx:'flood', fxDesc:WEPI[2][2], tier:5, color:0x9fd4d8 };
+}
+const equipped = ()=> player.inv[player.equipIdx] || player.inv[0];
+
+// ---------- garbs (armor of the drowned world) ----------
+const GARB_PRE = ["Keeper's",'Becalmed','Wrack-Sworn',"Pilot's",'Drowned','Moon-Mad','Salt-Crowned','Lightless'];
+const GARB_BASE = ['Brine-Plate','Oil-Weave','Bone-Lamellar','Kelp-Wrap','Nacre-Mail','Glass-Scale'];
+function genGarb(power){
+  const tier = clamp(power, 1, 5);
+  return {
+    name: pick(GARB_PRE) + ' ' + pick(GARB_BASE),
+    def: +Math.min(.32, .04 + .045*power + rand(0,.04)).toFixed(2),
+    tier,
+    armor: pick([0x687a86,0x5e6a5a,0x7a6a58,0x4a5a6e,0x6e5a6e,0x8a8a7a,0x3e4a58,0x9a8a6a]),
+    accent: pick([0x3a4440,0x4a3a30,0x2c3a40,0x5a4a3a,0x3a3a4a]),
+  };
+}
+function starterGarb(){ return { name:"Stranded's Oil-Weave", def:.05, tier:1, armor:0x687a86, accent:0x3a4440 }; }
+function applyGarb(){
+  const g = player.garbs[player.garbIdx] || player.garbs[0];
+  knight.mats.armorM.color.setHex(g.armor);
+  knight.mats.accM.color.setHex(g.accent);
+}
+function giveGarb(g){
+  if (player.garbs.length >= 20){ gainNacre(250*g.tier); return; }
+  player.garbs.push(g);
+  showMessage(g.name.toUpperCase() + ' — garb, ' + Math.round(g.def*100) + '% harm turned aside', WTIERS[g.tier-1][1], 3600);
+  sfx('pickup');
+  saveGame();
+}
+
+// ---------- spells of the Tidebinding ----------
+const SPELLS = {
+  spike:   { name:'Pressure Spike',  cost:20 },
+  grasp:   { name:'Undertow Grasp',  cost:25 },
+  moonfall:{ name:'Moonfall',        cost:35 },
+};
+
+// ---------- the player (a Stranded) ----------
+const SAVE_KEY = 'moonwrack-save-v1';
+const player = {
+  pos: new THREE.Vector3(2, 0, 44),
+  facing: 0,
+  vig:10, bre:10, sin:10, poi:10, glm:10, dre:10,
+  hp:0, br:0, gl:0,
+  nacre:0,
+  flaskA:3, flaskG:2, flaskAMax:3, flaskGMax:2,
+  inv:[starterSword()], equipIdx:0,
+  garbs:[starterGarb()], garbIdx:0,
+  spells:['spike'], spellIdx:0,
+  blocking:false, parryT:0, gcT:0,
+  shards:{ king:false, mill:false, mourning:false },
+  flags:{ chart:false, spike:false, door:false },
+  ysoleStage:0,
+  itemsTaken:[],
+  relics:[], seenCine:{}, ng:0, rotT:0, mounted:false,
+  action:null, iframes:false,
+  moveState:'dry',
+  walkT:0, regenDelay:0,
+  alive:true, deadT:0,
+  lastLight:0,
+  ending:null,
+};
+const maxHP = ()=> Math.round((40 + player.vig*9) * (player.relics.includes('oilskin') ? 1.15 : 1));
+const maxBR = ()=> 70 + player.bre*6;
+const maxGL = ()=> 25 + player.glm*6;
+const wpnDmg = (heavy)=> {
+  const w = equipped();
+  let d = (w.dmg + player[w.stat]*w.scale) * (heavy? w.heavy : 1);
+  if (w.fx === 'ebb'   && effTide < 0) d *= 1.25;
+  if (w.fx === 'flood' && effTide > 1) d *= 1.25;
+  if (w.fx === 'lightless'){
+    const r = regionAt(player.pos.x, player.pos.z);
+    if (r === 'maw' || r === 'wood') d *= 1.2;
+  }
+  if (w.fx === 'pilot') d *= 1.08;
+  return d;
+};
+const spikeDmg = ()=> (14 + player.dre*2.6) * (player.flags.spike? 1.5 : 1);
+const shardCount = ()=> (player.shards.king?1:0)+(player.shards.mill?1:0)+(player.shards.mourning?1:0);
+const charLevel = ()=> 1 + (player.vig-10)+(player.bre-10)+(player.sin-10)+(player.poi-10)+(player.glm-10)+(player.dre-10);
+const levelCost = ()=> Math.floor(90*Math.pow(charLevel(),1.35));
+
+const knight = makeHumanoid({ armor:0x687a86, accent:0x3a4440, skin:0x9a8468, weapon:'sword' });
+{
+  const cape = new THREE.Mesh(new THREE.PlaneGeometry(.55,.95), M(0x3e5c5a,.95));
+  cape.material.side = THREE.DoubleSide;
+  cape.position.set(0,1.45,-.28); cape.rotation.x = .25;
+  knight.group.add(cape);
+  knight.parts.cape = cape;
+}
+function buildWeaponMesh(w){
+  const g = new THREE.Group();
+  const glow = w.tier >= 4 ? .55 : w.tier === 3 ? .25 : 0;
+  const mmat = M(w.color, .35, .7, glow, w.color);
+  const gripM = M(0x352a20, .9);
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(.03,.035,.24,6), gripM);
+  g.add(grip);
+  const cls = w.cls;
+  if (cls === 'Trident' || cls === 'Tidespear'){
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.03,.04,1.7,6), M(0x3e4a44,.7,.4));
+    shaft.position.y = .55; g.add(shaft);
+    const prongs = cls === 'Trident' ? [-.09,0,.09] : [0];
+    for (const px of prongs){
+      const p = new THREE.Mesh(new THREE.ConeGeometry(.04,.45,5), mmat);
+      p.position.set(px,1.58,0); g.add(p);
+    }
+  } else if (cls === 'Bellhammer'){
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.04,.05,1.2,6), M(0x3e362c,.85));
+    shaft.position.y = .45; g.add(shaft);
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(.17,.22,.42,8), mmat);
+    head.rotation.z = Math.PI/2; head.position.y = 1.05; g.add(head);
+  } else if (cls === 'Wrackscythe'){
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.035,.045,1.6,6), M(0x3e362c,.85));
+    shaft.position.y = .55; g.add(shaft);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(.65,.07,.16), mmat);
+    blade.position.set(.3,1.32,0); blade.rotation.z = -.35; g.add(blade);
+  } else if (cls === 'Moonstaff'){
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.035,.045,1.5,6), M(0x3e362c,.85));
+    shaft.position.y = .5; g.add(shaft);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(.14,9,8), M(w.color,.3,.2,2,w.color));
+    orb.position.y = 1.32; g.add(orb);
+  } else {  // blades: Tide-Sword, Greatblade, Reefdagger
+    const len = cls === 'Greatblade' ? 1.75 : cls === 'Reefdagger' ? .6 : 1.05;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(.055, len, .15), mmat);
+    blade.position.y = len/2 + .12; g.add(blade);
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(.3,.05,.08), M(0x7e98a4,.4,.85));
+    guard.position.y = .1; g.add(guard);
+  }
+  g.position.y = -.6;
+  g.traverse(o=>{ if(o.isMesh) o.castShadow = true; });
+  return g;
+}
+let weaponMesh = null;
+function refreshWeaponVisual(){
+  if (knight.parts.weapon) knight.parts.weapon.visible = false;
+  if (weaponMesh) knight.parts.armR.remove(weaponMesh);
+  weaponMesh = buildWeaponMesh(equipped());
+  knight.parts.armR.add(weaponMesh);
+  const el = $('weaponName');
+  el.textContent = equipped().name;
+  el.style.color = WTIERS[equipped().tier-1][1];
+}
+scene.add(knight.group);
+
+// the saltstrider — a pale long-legged mount that minds the flats better than you do
+const strider = makeBeast({ color:0xcac2ae, scale:1.5, long:true });
+strider.group.visible = false;
+scene.add(strider.group);
+function toggleMount(){
+  if (player.mounted){ dismount(); return; }
+  if (!player.alive || player.action || player.moveState === 'swim' || activeBoss) return;
+  player.mounted = true;
+  strider.group.visible = true;
+  showMessage('The saltstrider answers', '#cfc6b2', 1600);
+  sfx('roll');
+}
+function dismount(){
+  if (!player.mounted) return;
+  player.mounted = false;
+  strider.group.visible = false;
+}
+
+// camera state
+let yaw = Math.PI, pitch = 0.22, camShake = 0;
+let lockTarget = null;
+
+// ---------- FOES ----------
+const foes = [];
+const FOE_STATS = {
+  risen:    { hp:45,  dmg:14, spd:2.9, aggro:16, range:1.9, nacre:90,  windup:.5,  recover:.7 },
+  sailor:   { hp:70,  dmg:16, spd:3.4, aggro:21, range:2.0, nacre:160, windup:.5,  recover:.7, rangedMin:7, rangedMax:22, boltDmg:18, castCd:3.2 },
+  wight:    { hp:150, dmg:30, spd:2.3, aggro:7,  range:2.4, nacre:340, windup:.85, recover:1.0 },
+  angler:   { hp:85,  dmg:22, spd:5.0, aggro:5,  range:1.8, nacre:280, windup:.35, recover:.5 },
+  lightless:{ hp:75,  dmg:14, spd:3.0, aggro:24, range:2.0, nacre:300, windup:.5,  recover:.6, rangedMin:5, rangedMax:18, boltDmg:20, castCd:2.6 },
+  colossus: { hp:230, dmg:34, spd:2.4, aggro:14, range:3.0, nacre:540, windup:.9,  recover:1.1 },
+  hound:    { hp:55,  dmg:16, spd:7.2, aggro:18, range:1.8, nacre:140, windup:.35, recover:.5 },
+  dknight:  { hp:130, dmg:24, spd:4.2, aggro:18, range:2.2, nacre:380, windup:.6,  recover:.7 },
+};
+const FOE_LOOKS = {
+  risen:    { armor:0x5e6e62, skin:0x7e8a78, accent:0x3a443c, scale:1, slump:true },
+  sailor:   { armor:0x4a5a68, skin:0x8d7a64, accent:0x32383e, scale:1, weapon:'harpoon' },
+  wight:    { armor:0xe0dbc8, skin:0xe8e3d4, accent:0xc8c2b0, scale:1.25, weapon:'club' },
+  angler:   { armor:0x2c3438, skin:0x3a4448, accent:0x222a2e, scale:1.05, lure:true, eyeGlow:2 },
+  lightless:{ armor:0x252b33, skin:0x2e363c, accent:0x1c2126, scale:1, robe:true, photophores:true, eyeGlow:1.6 },
+  colossus: { armor:0x5e5446, skin:0x77684f, accent:0x3c352a, scale:1.7, weapon:'club', shell:true },
+  hound:    { beast:true, color:0x6e6456, scale:1 },
+  dknight:  { armor:0x46606a, skin:0x7e8a82, accent:0x2c3a40, scale:1.1, weapon:'sword' },
+};
+
+class Foe {
+  constructor(def){
+    this.def = def;
+    const look = FOE_LOOKS[def.type];
+    const h = look.beast ? makeBeast(look) : makeHumanoid(look);
+    this.group = h.group; this.parts = h.parts;
+    this.bar = barSprite();
+    this.bar.s.position.y = 2.25 * FOE_LOOKS[def.type].scale;
+    this.group.add(this.bar.s);
+    scene.add(this.group);
+    Object.assign(this, FOE_STATS[def.type]);
+    this.poiseMax = this.poise = this.hp * .55;
+    this.riposteT = 0;
+    if (def.elite){
+      this.hp = Math.round(this.hp * def.elite.hpM);
+      this.dmg = Math.round(this.dmg * def.elite.dmgM);
+      this.nacre = Math.round(this.nacre * 6);
+      this.group.scale.multiplyScalar(def.elite.scaleM);
+      const ns = textSprite(def.elite.name, '#e8d8a8', 26);
+      ns.position.y = 2.9;
+      this.group.add(ns);
+    }
+    this.maxhp = this.hp;
+    this.slowT = 0; this.dotT = 0;
+    this.reset();
+  }
+  reset(){
+    this.hp = this.maxhp;
+    this.alive = true; this.deathT = 0;
+    this.t = 0; this.cool = rand(.5,1.5); this.castCool = rand(1,2);
+    this.wanderA = rand(Math.PI*2); this.wanderT = 0;
+    this.slowT = 0;
+    this.group.visible = true;
+    this.group.rotation.set(0, rand(Math.PI*2), 0);
+    this.group.position.set(this.def.x, terrainH(this.def.x, this.def.z), this.def.z);
+    this.bar.s.visible = false; this.bar.draw(1);
+    this.walkT = 0;
+    this.dotT = 0;
+    this.state = this.def.dormant ? 'statue'
+      : this.def.type==='wight' ? 'statue'
+      : this.def.type==='angler' ? 'lure' : 'idle';
+    this.applyDisguise();
+  }
+  applyDisguise(){
+    if (this.def.type !== 'angler') return;
+    const luring = this.state === 'lure';
+    this.group.traverse(o=>{ if (o.isMesh) o.visible = !luring; });
+    if (this.parts.lureBulb){ this.parts.lureBulb.visible = true; this.parts.lureLight.visible = true; }
+    if (luring) this.bar.s.visible = false;
+  }
+  hurt(dmg, knock=false){
+    if (!this.alive) return;
+    if (this.state==='dormant') return;                 // the resting dead are beyond you
+    if (this.state==='lure'){ this.state='chase'; this.applyDisguise(); }
+    if (this.state==='statue') this.state='chase';
+    this.hp -= dmg;
+    spawnDmg(this.group.position, dmg);
+    this.bar.s.visible = true;
+    this.bar.draw(this.hp/this.maxhp);
+    sfx('hit');
+    if (this.hp <= 0){ this.die(); return; }
+    // poise — enough pressure breaks any stance
+    this.poise -= dmg * (knock ? 1.2 : .6);
+    if (this.poise <= 0 && !this.isBoss){
+      this.poise = this.poiseMax;
+      this.state = 'stagger'; this.t = -1.4;
+      this.riposteT = 2.6;
+      showMessage('STANCE BROKEN', '#e8d8a8', 1000);
+      sfx('parry');
+    } else if (!this.isBoss && (knock || Math.random()<.5)){ this.state='stagger'; this.t=0; }
+    if (this.state==='idle') this.state='chase';
+  }
+  die(){
+    this.alive = false; this.deathT = 0;
+    this.bar.s.visible = false;
+    gainNacre(this.nacre);
+    if (lockTarget === this) setLock(null);
+    sfx('felled');
+    const pw = REGION_POWER[regionAt(this.group.position.x, this.group.position.z)] || 1;
+    if (this.def.elite){
+      banner('GREAT FOE FELLED', 'felled', this.def.elite.name.toLowerCase());
+      dropWeapon(this.group.position, pw + 1 + (player.ng||0));
+      if (Math.random() < .45) giveGarb(genGarb(pw + 1 + (player.ng||0)));
+    } else if (Math.random() < .15){
+      dropWeapon(this.group.position, pw + (player.ng||0));
+    }
+  }
+  update(dt){
+    const g = this.group, p = g.position;
+    if (!this.alive){
+      this.deathT += dt;
+      g.rotation.x = -Math.min(1, this.deathT*2.4) * Math.PI/2;
+      if (this.deathT > 2.2) p.y -= dt*.45;
+      if (this.deathT > 4.2) g.visible = false;
+      return;
+    }
+    p.y = terrainH(p.x, p.z);
+    this.cool -= dt; this.castCool -= dt; this.slowT -= dt; this.riposteT -= dt;
+    if (this.dotT > 0){               // brinerot festers
+      this.dotT -= dt;
+      this.hp -= 4*dt;
+      if (this.hp <= 0){ this.die(); return; }
+      this.bar.s.visible = true;
+      this.bar.draw(this.hp/this.maxhp);
+    }
+    if (this.def.elite && this.def.elite.fx === 'tideheal' && effTide > 1 && this.hp < this.maxhp){
+      this.hp = Math.min(this.maxhp, this.hp + 6*dt);
+    }
+    const slowF = this.slowT > 0 ? 0.5 : 1;
+    const depth = effTide - p.y;
+    const wadeF = this.def.type==='risen' ? 1 : depth > 1.2 ? 0.45 : depth > 0.4 ? 0.65 : 1;
+    const spd = this.spd * slowF * wadeF;
+    const toP = new THREE.Vector3().subVectors(player.pos, p); toP.y = 0;
+    const dist = toP.length();
+
+    // --- the tide governs the dead ---
+    if (this.def.type === 'risen'){
+      if (effTide < 0 && this.state !== 'dormant' && this.state !== 'attack'){
+        this.state = 'dormant';
+        g.rotation.x = 0;
+      }
+      if (this.state === 'dormant'){
+        this.parts.torso.rotation.x = .65;                 // kneeling at the ebb
+        this.parts.legR.rotation.x = this.parts.legL.rotation.x = -1.1;
+        if (effTide >= 0.1){ this.state = 'idle'; this.parts.torso.rotation.x = .22; this.parts.legR.rotation.x = this.parts.legL.rotation.x = 0; }
+        return;
+      }
+    }
+    if (this.state === 'statue'){
+      if (dist < this.aggro && player.alive){ this.state = 'chase'; sfx('aggro'); shake(.2); }
+      return;
+    }
+    if (this.state === 'lure'){
+      if (this.parts.lureBulb) this.parts.lureBulb.scale.setScalar(1 + Math.sin(performance.now()*.004)*.15);
+      if (dist < this.aggro && player.alive){
+        this.state = 'chase'; this.applyDisguise();
+        if (this.parts.lureLight) this.parts.lureLight.intensity = .4;
+        sfx('aggro'); shake(.25);
+        showMessage('It was never a light', '#c9a8a0', 1600);
+      }
+      return;
+    }
+
+    switch (this.state){
+      case 'idle': {
+        this.wanderT -= dt;
+        if (this.wanderT <= 0){ this.wanderA = rand(Math.PI*2); this.wanderT = rand(2,5); }
+        const home = Math.hypot(p.x-this.def.x, p.z-this.def.z);
+        if (home < 6){
+          p.x += Math.cos(this.wanderA)*dt*.8; p.z += Math.sin(this.wanderA)*dt*.8;
+          this.walkT += dt*4;
+          g.rotation.y = Math.atan2(Math.cos(this.wanderA), Math.sin(this.wanderA));
+        }
+        if (dist < this.aggro && player.alive){ this.state='chase'; sfx('aggro'); }
+        break;
+      }
+      case 'chase': {
+        if (!player.alive){ this.state='idle'; break; }
+        toP.normalize();
+        // ranged types hold distance and cast
+        if (this.rangedMin && dist > this.rangedMin && dist < this.rangedMax && this.castCool <= 0){
+          this.state = 'cast'; this.t = 0; this.castCool = this.castCd;
+          break;
+        }
+        if (this.def.type==='lightless' && dist < 5){
+          p.x -= toP.x*spd*dt; p.z -= toP.z*spd*dt;   // keep the dark's distance
+          this.walkT += dt*7;
+        } else if (dist > this.range*0.92){
+          p.x += toP.x*spd*dt; p.z += toP.z*spd*dt;
+          this.walkT += dt*7;
+        }
+        g.rotation.y = Math.atan2(toP.x, toP.z);
+        if (dist < this.range && this.cool <= 0){
+          this.state='attack'; this.t=0; this.struck=false;
+          sfx('windup');
+        }
+        break;
+      }
+      case 'cast': {
+        this.t += dt;
+        g.rotation.y = Math.atan2(player.pos.x-p.x, player.pos.z-p.z);
+        this.parts.armR.rotation.x = -1.8 * Math.min(1, this.t/.5);
+        if (this.t >= .55 && !this.struck){
+          this.struck = true;
+          spawnBolt(p.clone(), player.pos.clone(), false, this.boltDmg, 0, this.def.type==='sailor' ? 'harpoon' : 'dark');
+          sfx(this.def.type==='sailor' ? 'harpoon' : 'cast');
+        }
+        if (this.t >= 1.0){ this.state='chase'; this.struck=false; this.parts.armR.rotation.x = 0; }
+        break;
+      }
+      case 'attack': {
+        this.t += dt;
+        const w = this.windup;
+        this.parts.armR.rotation.x = -2.4 * Math.min(1, this.t/w);
+        g.rotation.y = Math.atan2(player.pos.x-p.x, player.pos.z-p.z);
+        if (!this.struck && this.t >= w){
+          this.struck = true;
+          this.parts.armR.rotation.x = 1.1;
+          const d2 = Math.hypot(player.pos.x-p.x, player.pos.z-p.z);
+          if (d2 < this.range + .9){
+            damagePlayer(this.dmg, this);
+            if (this.def.elite && this.def.elite.fx === 'rot' && player.alive) player.rotT = 4;
+          }
+          sfx('swing');
+        }
+        if (this.t >= w + this.recover){
+          this.state='chase'; this.cool = rand(1.0, 2.2);
+          this.parts.armR.rotation.x = 0;
+        }
+        break;
+      }
+      case 'stagger': {
+        this.t += dt;
+        p.x -= Math.sin(g.rotation.y)*dt*1.4;
+        p.z -= Math.cos(g.rotation.y)*dt*1.4;
+        if (this.t > .38) this.state='chase';
+        break;
+      }
+    }
+    if (this.state==='chase' || this.state==='idle'){
+      const sw = Math.sin(this.walkT)*(this.state==='chase'? .55 : .3);
+      this.parts.legR.rotation.x = sw; this.parts.legL.rotation.x = -sw;
+      if (this.parts.legR2){ this.parts.legR2.rotation.x = -sw; this.parts.legL2.rotation.x = sw; }
+      if (this.state==='chase' && !this.parts.legR2){ this.parts.armR.rotation.x = -sw*.5; this.parts.armL.rotation.x = sw*.5; }
+    }
+    for (const o of foes){
+      if (o===this || !o.alive) continue;
+      const dx = p.x-o.group.position.x, dz = p.z-o.group.position.z;
+      const dd = Math.hypot(dx,dz);
+      if (dd < 1.4 && dd > .01){ p.x += dx/dd*dt*2; p.z += dz/dd*dt*2; }
+    }
+  }
+}
+
+// ---------- BOSSES (the fallen Pilots) ----------
+const BOSS_DEFS = [
+  { id:'king',   name:'VARGE, PILOT OF THE KING TIDE', x:62, z:62, r:18, hp:1200, dmg:32, spd:4.0, scale:2.3, shard:'king', nacre:14000,
+    look:{ armor:0x3e4a58, skin:0x6e6253, accent:0x28303a, scale:2.3, weapon:'greatblade', crown:true, eyeGlow:1.6 } },
+  { id:'heart',  name:'HEART-WARDEN OF AMPHAL', x:-150, z:-8, r:14, hp:1500, dmg:36, spd:3.6, scale:2.6, shard:'mill', nacre:18000,
+    look:{ armor:0xb8ad96, skin:0x8a7a5e, accent:0x6e6450, scale:2.6, weapon:'club', shell:true, eyeGlow:1.4 } },
+  { id:'herald', name:'HERALD OF THE UNDERTOW', x:-80, z:170, r:13, hp:1700, dmg:38, spd:4.4, scale:2.2, shard:'mourning', nacre:24000,
+    look:{ armor:0x1c2127, skin:0x242b30, accent:0x14181c, scale:2.2, robe:true, photophores:true, eyeGlow:2.6 } },
+  { id:'abbess', name:'THE UNRUNG ABBESS', x:-20, z:-175, r:14, hp:1000, dmg:30, spd:3.8, scale:2.0, shard:null, relic:'unrung', nacre:11000,
+    look:{ robe:true, armor:0xd8d2c4, skin:0xe8e3d4, accent:0xb8b2a2, scale:2.0, eyeGlow:1.2 } },
+  { id:'vessel', name:'VESSEL OF THE NINTH TIDE', x:285, z:30, r:15, hp:2200, dmg:44, spd:4.6, scale:2.5, shard:null, nacre:40000,
+    look:{ armor:0x2e3a4a, skin:0x4a5a6a, accent:0x1c242e, scale:2.5, weapon:'greatblade', crown:true, photophores:true, eyeGlow:3 } },
+];
+
+class Boss extends Foe {
+  constructor(def){
+    super({ type:'colossus', x:def.x, z:def.z-6 });           // base stats overridden below
+    this.isBoss = true;
+    this.bdef = def;
+    // swap in the boss body
+    scene.remove(this.group);
+    const h = makeHumanoid(def.look);
+    this.group = h.group; this.parts = h.parts;
+    scene.add(this.group);
+    this.bar.s.visible = false;
+    Object.assign(this, { hp:def.hp, maxhp:def.hp, dmg:def.dmg, spd:def.spd, nacre:def.nacre,
+      aggro:99, range: def.id==='heart' ? 4.6 : 4.2, windup:.7, recover:.6 });
+    this.engaged = false; this.phase2 = false;
+    this.pulseT = 6;
+    this.reset();
+    this.group.position.set(def.x, terrainH(def.x, def.z-6), def.z-6);
+  }
+  reset(){
+    super.reset();
+    this.state = 'idle';
+    this.engaged = false; this.phase2 = false;
+    this.move = null; this.pulseT = 6;
+    if (this.bdef){
+      this.hp = this.maxhp = this.bdef.hp;
+      this.spd = this.bdef.spd;
+      this.group.position.set(this.bdef.x, terrainH(this.bdef.x, this.bdef.z-6), this.bdef.z-6);
+    }
+  }
+  hurt(dmg, knock){
+    if (!this.engaged) return;             // the Pilots do not bleed for trespassers
+    const wasAlive = this.alive;
+    this.hp -= dmg;
+    spawnDmg(this.group.position, dmg);
+    sfx('hit');
+    if (this.hp <= 0 && wasAlive){ this.die(); return; }
+    updateBossBar(this);
+    if (!this.phase2 && this.hp < this.maxhp*.52) this.enrage();
+  }
+  enrage(){
+    this.phase2 = true;
+    this.spd *= 1.3;
+    if (this.parts.eyes) for (const e of this.parts.eyes) e.material.emissiveIntensity = 5;
+    sfx('roar'); shake(.8);
+    if (this.bdef.id === 'king'){
+      tideForce.level = 1.9;               // he brings the flood
+      showMessage('THE KING TIDE COMES', '#bfe4ee');
+    }
+    if (this.bdef.id === 'heart'){
+      showMessage('THE HEART QUICKENS', '#d8b8a8');
+    }
+    if (this.bdef.id === 'herald'){
+      scene.fog.near = 10; scene.fog.far = 70;
+      showMessage('THE DARK CLOSES', '#8fb4ba');
+    }
+    if (this.bdef.id === 'abbess'){
+      showMessage('SHE REMEMBERS SOUND', '#e8e2d2');
+    }
+    if (this.bdef.id === 'vessel'){
+      setWeather('storm', 120);
+      showMessage('THE SKY TAKES SIDES', '#bfe4ee');
+    }
+  }
+  die(){
+    this.alive = false; this.deathT = 0;
+    gainNacre(this.nacre);
+    if (lockTarget === this) setLock(null);
+    bossFelled(this);
+  }
+  update(dt){
+    const g = this.group, p = g.position;
+    if (!this.alive){
+      this.deathT += dt;
+      g.rotation.x = -Math.min(1, this.deathT*1.6) * Math.PI/2;
+      if (this.deathT > 3) p.y -= dt*.3;
+      if (this.deathT > 6) g.visible = false;
+      return;
+    }
+    p.y = terrainH(p.x, p.z);
+    if (!this.engaged){
+      this.walkT += dt;
+      this.parts.torso.position.y = 1.16 + Math.sin(this.walkT*1.2)*.02;
+      return;
+    }
+    this.cool -= dt; this.slowT -= dt;
+    const slowF = this.slowT > 0 ? .6 : 1;
+    const toP = new THREE.Vector3().subVectors(player.pos, p); toP.y = 0;
+    const dist = toP.length();
+
+    // Heart-Warden's arena pulses (Amphal's heartbeat)
+    if (this.bdef.id === 'heart'){
+      this.pulseT -= dt;
+      if (this.pulseT <= 0){
+        this.pulseT = this.phase2 ? 5.5 : 8;
+        heartPulse(this.bdef);
+        sfx('pulse'); shake(.4);
+      }
+    }
+
+    switch (this.state){
+      case 'idle': this.state = 'chase'; break;
+      case 'chase': {
+        toP.normalize();
+        if (dist > this.range*.9){
+          p.x += toP.x*this.spd*slowF*dt; p.z += toP.z*this.spd*slowF*dt;
+          this.walkT += dt*6;
+        }
+        g.rotation.y = Math.atan2(toP.x, toP.z);
+        if (this.cool <= 0){
+          // pick a move
+          const id = this.bdef.id, r = Math.random();
+          if (id === 'king'){
+            if (dist > 7 && dist < 19 && r < .45) this.move = 'leap';
+            else if (dist > 6 || (this.phase2 && r < .3)) this.move = 'wave';
+            else this.move = 'swipe';
+          } else if (id === 'heart'){
+            if (dist > 6 && dist < 16 && r < .4) this.move = 'charge';
+            else if (r < .45 && dist < 7) this.move = 'slam';
+            else this.move = 'swipe';
+          } else if (id === 'herald'){
+            if (r < .3 && dist > 4){ this.move = 'blink'; }
+            else if (dist > 6 || (this.phase2 && r < .35)) this.move = 'volley';
+            else this.move = 'swipe';
+          } else if (id === 'abbess'){
+            if (dist > 6 || (this.phase2 && r < .3)) this.move = 'volley';
+            else if (r < .4) this.move = 'slam';
+            else this.move = 'swipe';
+          } else { // the Vessel fights with everything the Pilots had
+            if (r < .2 && dist > 4) this.move = 'blink';
+            else if (dist > 7 && dist < 19 && r < .45) this.move = 'leap';
+            else if (dist > 6) this.move = r < .5 ? 'wave' : 'volley';
+            else this.move = r < .3 ? 'slam' : 'swipe';
+          }
+          if (dist < this.range || this.move !== 'swipe'){
+            this.state = 'attack'; this.t = 0; this.struck = false;
+            if (this.move === 'leap' || this.move === 'charge'){ this.from = p.clone(); this.to = player.pos.clone(); }
+            sfx('windup');
+          }
+        }
+        break;
+      }
+      case 'attack': {
+        this.t += dt;
+        const w = { swipe:.7, slam:1.0, leap:.75, wave:.8, volley:.9, charge:.7, blink:.45 }[this.move];
+        this.parts.armR.rotation.x = -2.4 * Math.min(1, this.t/w);
+        if (this.move === 'leap'){
+          const lt = clamp01(this.t/w);
+          p.x = lerp(this.from.x, this.to.x, lt); p.z = lerp(this.from.z, this.to.z, lt);
+          p.y = terrainH(p.x,p.z) + Math.sin(lt*Math.PI)*5;
+          g.rotation.y = Math.atan2(this.to.x-this.from.x, this.to.z-this.from.z);
+        } else if (this.move === 'charge'){
+          const lt = clamp01(this.t/w);
+          p.x = lerp(this.from.x, this.to.x, lt); p.z = lerp(this.from.z, this.to.z, lt);
+          g.rotation.y = Math.atan2(this.to.x-this.from.x, this.to.z-this.from.z);
+          const dd = Math.hypot(player.pos.x-p.x, player.pos.z-p.z);
+          if (!this.struck && dd < 2.6){ this.struck = true; damagePlayer(this.dmg*1.1); shake(.4); }
+        } else {
+          g.rotation.y = Math.atan2(player.pos.x-p.x, player.pos.z-p.z);
+        }
+        if (!this.struck && this.t >= w && this.move !== 'charge'){
+          this.struck = true;
+          this.parts.armR.rotation.x = 1.1;
+          const d2 = Math.hypot(player.pos.x-p.x, player.pos.z-p.z);
+          switch (this.move){
+            case 'swipe': if (d2 < this.range+1.2) damagePlayer(this.dmg); sfx('swing'); break;
+            case 'slam': ringFx(p, 6.5); shake(.5); if (d2 < 6.5) damagePlayer(this.dmg*1.35); sfx('pulse'); break;
+            case 'leap': ringFx(p, 5); shake(.45); if (d2 < 5) damagePlayer(this.dmg*1.2); sfx('pulse'); break;
+            case 'wave': for (let i=-1;i<=1;i++) spawnBolt(p.clone(), player.pos.clone(), false, 22, i*.25, 'wave'); sfx('cast'); break;
+            case 'volley': { const n = this.phase2? 3 : 2; for (let i=-n;i<=n;i++) spawnBolt(p.clone(), player.pos.clone(), false, 20, i*.2, 'dark'); sfx('cast'); break; }
+            case 'blink': {
+              const a = player.facing + Math.PI + rand(-.6,.6);
+              p.x = player.pos.x + Math.sin(a)*-3.2; p.z = player.pos.z + Math.cos(a)*-3.2;
+              ringFx(p, 2.5); sfx('cast');
+              break;
+            }
+          }
+        }
+        if (this.t >= w + this.recover){
+          this.state = 'chase';
+          this.cool = this.phase2 ? rand(.5,1.1) : rand(.9,1.7);
+          this.parts.armR.rotation.x = 0;
+          this.struck = false;
+        }
+        break;
+      }
+    }
+    if (this.state === 'chase'){
+      const sw = Math.sin(this.walkT)*.5;
+      this.parts.legR.rotation.x = sw; this.parts.legL.rotation.x = -sw;
+    }
+  }
+}
+
+// ---------- spawn the world's foes ----------
+const ENEMY_SPAWNS = [
+  // Strand — risen along the flats, a colossus, becalmed sailors at the wrecks
+  { type:'risen', x:92, z:30 }, { type:'risen', x:96, z:55 }, { type:'risen', x:88, z:80 },
+  { type:'risen', x:100, z:8 }, { type:'risen', x:94, z:-30 }, { type:'risen', x:90, z:-60 },
+  { type:'sailor', x:74, z:34 }, { type:'sailor', x:48, z:-16 },
+  { type:'colossus', x:40, z:10 },
+  // Wrackwood — anglerkin and tide-borne dead
+  { type:'angler', x:-30, z:125 }, { type:'angler', x:25, z:155 }, { type:'angler', x:-58, z:138 },
+  { type:'risen', x:-20, z:115 }, { type:'risen', x:20, z:140 }, { type:'risen', x:40, z:120 }, { type:'risen', x:-48, z:158 },
+  // Salt Reaches — wights among the statues, sailors on the becalmed fleet
+  { type:'wight', x:20, z:-130 }, { type:'wight', x:55, z:-135 }, { type:'wight', x:35, z:-162 }, { type:'wight', x:8, z:-152 },
+  { type:'sailor', x:22, z:-142 }, { type:'sailor', x:-6, z:-158 },
+  // Leviathan's Fall — becalmed crews, a colossus in the canyon mouth
+  { type:'sailor', x:-138, z:8 }, { type:'sailor', x:-158, z:-38 }, { type:'sailor', x:-132, z:-48 },
+  { type:'colossus', x:-52, z:28 },
+  // the Maw — the Lightless
+  { type:'lightless', x:-68, z:158 }, { type:'lightless', x:-94, z:156 }, { type:'lightless', x:-80, z:188 },
+  // wrack-hounds run the open ground
+  { type:'hound', x:30, z:55 }, { type:'hound', x:55, z:28 }, { type:'hound', x:18, z:-22 },
+  { type:'hound', x:0, z:150 }, { type:'hound', x:-40, z:118 }, { type:'hound', x:48, z:-118 },
+  // drowned knights — what's left of the Pilots' retinues
+  { type:'dknight', x:66, z:40 }, { type:'dknight', x:-140, z:-18 }, { type:'dknight', x:-156, z:8 }, { type:'dknight', x:-4, z:136 },
+  // the new provinces
+  { type:'wight', x:92, z:-130 }, { type:'wight', x:120, z:-100 }, { type:'dknight', x:105, z:-125 }, { type:'hound', x:130, z:-140 },
+  { type:'sailor', x:80, z:115 }, { type:'sailor', x:110, z:170 }, { type:'risen', x:90, z:140 }, { type:'risen', x:125, z:120 }, { type:'angler', x:105, z:155 },
+  { type:'dknight', x:165, z:28 }, { type:'lightless', x:225, z:33 }, { type:'lightless', x:255, z:27 }, { type:'colossus', x:205, z:34 },
+];
+
+// ---------- great foes (generated field & vault bosses) ----------
+const ELITE_FIRST = ['Brine-Cursed','Bell-Bound','Ninth-Born','Tide-Blessed','Lightless','Moon-Mad','Salt-Crowned','Wrack-Sworn'];
+const ELITE_OF = ['of the Sunken Choir','of the First Ebb','of the Drowned Court','of the Pale Vertebrae',
+  'of the Unrung Bell','of the Black Flats','of the Last Light','of the Ninth Bell'];
+const ELITE_TITLE = { risen:'Revenant', sailor:'Harpooner', wight:'Abbot', angler:'Matriarch',
+  lightless:'Deacon', colossus:'Colossus', hound:'Alpha', dknight:'Knight' };
+function eliteDef(type, x, z, fx, dormant){
+  return { type, x, z, dormant: !!dormant,
+    elite:{ name: pick(ELITE_FIRST)+' '+ELITE_TITLE[type]+' '+pick(ELITE_OF), hpM:6, dmgM:1.7, scaleM:1.45, fx } };
+}
+// field bosses roam every region
+ENEMY_SPAWNS.push(
+  eliteDef('colossus', 15, 5, 'rot'),         eliteDef('dknight', 80, 15, null),
+  eliteDef('angler', -15, 160, 'rot'),        eliteDef('hound', 30, 170, null),
+  eliteDef('wight', 25, -175, 'tideheal'),    eliteDef('dknight', -160, 20, null),
+  eliteDef('dknight', 110, -95, 'tideheal'),  eliteDef('wight', 85, -145, null),
+  eliteDef('sailor', 95, 115, 'rot'),         eliteDef('risen', 115, 165, 'tideheal'),
+  eliteDef('lightless', -60, 178, 'rot'),     eliteDef('sailor', 120, -40, null),
+  eliteDef('colossus', 240, 30, 'tideheal'),  eliteDef('dknight', 170, 35, 'rot'),
+);
+// vault guardians sleep at the bottom of each tide-vault
+ENEMY_SPAWNS.push(
+  eliteDef('risen', 45, 95, 'rot', true),
+  eliteDef('hound', -30, -60, null, true),
+  eliteDef('wight', 75, -95, 'tideheal', true),
+  eliteDef('colossus', -120, 80, 'rot', true),
+  eliteDef('sailor', 118, 150, 'tideheal', true),
+  eliteDef('lightless', -10, -185, 'rot', true),
+);
+
+// ============================================================
+// PART 3 — world systems, UI, audio, the loop
+// ============================================================
+
+for (const s of ENEMY_SPAWNS) foes.push(new Foe(s));
+const bosses = BOSS_DEFS.map(d => new Boss(d));
+foes.push(...bosses);
+let activeBoss = null;
+
+// reusable arena wall
+const arenaWall = new THREE.Mesh(
+  new THREE.CylinderGeometry(1,1,16,40,1,true),
+  new THREE.MeshBasicMaterial({ color:0x9fd4d8, transparent:true, opacity:.1, side:THREE.DoubleSide, depthWrite:false, blending:THREE.AdditiveBlending })
+);
+arenaWall.visible = false;
+scene.add(arenaWall);
+
+function updateBossBar(b){
+  $('bossFill').style.width = (100*clamp01(b.hp/b.maxhp)) + '%';
+}
+function engageBoss(b){
+  b.engaged = true; b.state = 'chase';
+  activeBoss = b;
+  $('bossName').textContent = b.bdef.name;
+  $('bossbar').style.display = 'block';
+  updateBossBar(b);
+  arenaWall.scale.set(b.bdef.r-.5, 1, b.bdef.r-.5);
+  arenaWall.position.set(b.bdef.x, terrainH(b.bdef.x,b.bdef.z)+8, b.bdef.z);
+  arenaWall.visible = true;
+  if (b.bdef.id === 'king')   tideForce = { active:true, level:0.4 };   // he holds the water back... for now
+  if (b.bdef.id === 'herald') tideForce = { active:true, level:-2.3 };  // the deep holds its breath
+  dismount();
+  sfx('roar');
+  showMessage(b.bdef.name, '#e8f1f2');
+  music('boss');
+  if (!player.seenCine[b.bdef.id]){
+    player.seenCine[b.bdef.id] = 1;
+    bossCine(b);
+  }
+}
+let heraldFog = false;
+function releaseBossFx(){
+  $('bossbar').style.display = 'none';
+  arenaWall.visible = false;
+  tideForce.active = false;
+  heraldFog = false;
+  music('ambient');
+}
+function bossFelled(b){
+  releaseBossFx();
+  activeBoss = null;
+  banner('PILOT FELLED', 'felled', b.bdef.name.toLowerCase());
+  sfx('grace');
+  if (b.bdef.shard){
+    player.shards[b.bdef.shard] = true;
+    if (shardCount() === 3) setTimeout(()=> showMessage('Three shards. The Vigil Light awaits the verdict.', '#dff0f4', 4500), 4500);
+    else setTimeout(()=> showMessage('A shard is yours. The lights may call the tide now.', '#bfe4ee', 3500), 4200);
+    // each Pilot leaves a remembrance
+    if (b.bdef.id === 'king') setTimeout(()=> giveWeapon({ name:"Varge's Floodblade", cls:'Greatblade', dmg:20, scale:2.7,
+      heavy:2.1, spd:.72, reach:3.5, wadePen:1.2, stat:'sin', costM:1.5, fx:'flood', fxDesc:WEPI[2][2], tier:4, color:0x8fb4d8 }), 6000);
+    if (b.bdef.id === 'herald') setTimeout(()=> giveWeapon({ name:"Herald's Hookblade", cls:'Reefdagger', dmg:13, scale:1.8,
+      heavy:1.6, spd:1.45, reach:2.2, wadePen:1.0, stat:'poi', costM:.7, fx:'drowned', fxDesc:WEPI[3][2], tier:4, color:0x46e0d4 }), 6000);
+    if (b.bdef.id === 'heart') setTimeout(()=> {
+      if (!player.spells.includes('moonfall')){
+        player.spells.push('moonfall');
+        showMessage("MOONFALL — the Heart's memory of the sky is yours (X cycles spells)", '#e8d8a8', 5000);
+        saveGame();
+      }
+    }, 6000);
+  } else if (b.bdef.relic){
+    setTimeout(()=> grantRelic(b.bdef.relic), 4000);
+  } else if (b.bdef.id === 'vessel'){
+    setTimeout(()=> giveWeapon(vesselsBlade()), 4000);
+  }
+  saveGame();
+}
+
+// Amphal's heartbeat — expanding damage rings in the Heart arena
+const pulses = [];
+function heartPulse(bdef){
+  const mesh = new THREE.Mesh(new THREE.RingGeometry(.6,1.1,36),
+    new THREE.MeshBasicMaterial({ color:0xd8a890, transparent:true, opacity:.8, side:THREE.DoubleSide, depthWrite:false }));
+  mesh.rotation.x = -Math.PI/2;
+  mesh.position.set(bdef.x, terrainH(bdef.x,bdef.z)+.15, bdef.z);
+  scene.add(mesh);
+  pulses.push({ mesh, x:bdef.x, z:bdef.z, r:1, hit:false });
+}
+
+// ---------- LAST LIGHTS ----------
+const LIGHTS = [
+  { name:'The Vigil Light',   x:0,    z:40  },
+  { name:'Choir Isle Light',  x:-10,  z:128 },
+  { name:'Saltwatch Light',   x:40,   z:-150},
+  { name:'The Fall-Light',    x:-148, z:-30 },
+  { name:'Mawside Lantern',   x:-78,  z:142 },
+  { name:'Glasswick Light',   x:96,   z:-110},
+  { name:'Lethe Tower-Light', x:100,  z:130 },
+  { name:'Spindle-Gate Light',x:200,  z:30  },
+];
+for (const L of LIGHTS){
+  L.kindled = false;
+  const g = new THREE.Group();
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(.9,1.2,7,9), Mrock(0xb4b0a2));
+  tower.position.y = 3.5; tower.castShadow = true; g.add(tower);
+  const room = new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.1,1.4,9), Mwood(0x8a755c));
+  room.position.y = 7.7; g.add(room);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(1.3,1,9), Mwood(0x74644e));
+  cap.position.y = 8.9; g.add(cap);
+  L.flame = new THREE.Mesh(new THREE.SphereGeometry(.42,9,8), M(0xffc070,.3,0,0,0xffb050));
+  L.flame.position.y = 7.7; g.add(L.flame);
+  L.plight = new THREE.PointLight(0xffb868, 0, 34, 1.3);
+  L.plight.position.y = 7.7; g.add(L.plight);
+  L.beam = new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,300,8,1,true),
+    new THREE.MeshBasicMaterial({ color:0x9fd4d8, transparent:true, opacity:.12, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide }));
+  L.beam.position.y = 150; L.beam.visible = false; g.add(L.beam);
+  g.position.set(L.x, terrainH(L.x,L.z), L.z);
+  scene.add(g);
+  L.group = g;
+  addCollider(L.x, L.z, 1.3);
+}
+function applyLightVisual(L){
+  L.flame.material.emissiveIntensity = L.kindled ? 2.6 : 0;
+  L.plight.intensity = L.kindled ? 2.4 : 0;
+}
+function updateChartBeams(){
+  for (const L of LIGHTS) L.beam.visible = player.flags.chart && !L.kindled;
+}
+function kindleLight(i){
+  const L = LIGHTS[i];
+  L.kindled = true;
+  applyLightVisual(L); updateChartBeams();
+  player.lastLight = i;
+  banner('LOST LIGHT KINDLED', 'kindle', L.name.toLowerCase());
+  sfx('kindle');
+  saveGame();
+}
+
+// ---------- NPCs ----------
+const npcs = [];
+function addNPC(id, name, x, z, look, getLines, shop, onEnd){
+  const h = makeHumanoid(look);
+  h.group.position.set(x, groundAt(x,z), z);
+  h.group.rotation.y = rand(Math.PI*2);
+  scene.add(h.group);
+  npcs.push({ id, name, x, z, group:h.group, parts:h.parts, getLines, shop, onEnd, bobT:rand(6) });
+}
+// Ysole carries her lantern
+addNPC('ysole', 'Ysole, the Last Tidepriestess', 5, 46,
+  { robe:true, armor:0x6e7a84, accent:0x46525a, skin:0x9a8a74 },
+  () => {
+    if (player.ending) return ['The sky is spent, Stranded. Walk the world you chose. I will watch the water with you.'];
+    if (shardCount() === 3) return [
+      'Three tides answer to you now. No one has held three and stayed a person — yet here you stand.',
+      'The verdict waits at the Vigil Light. When you approach it, I will pour out the last of my lantern. Do not waste the light.',
+    ];
+    if (player.ysoleStage === 0) return [
+      'You wake. So the sea truly will not keep you. I have waited a long time for one the water spits back.',
+      'I am Ysole. The Moon broke; the tides went mad; the drowned walk home each flood. You have seen the clock on your wrist of sky — mind it always.',
+      'Three fallen Pilots hold shards of the Moon. Varge of the King Tide, east on the flats. The Heart-Warden, west in the whale\'s ribs. The Herald, south in the Maw — go when the water is lowest, or not at all.',
+      'Kindle the lost lights as you go. Rest at them. Grow. And when you hold all three shards, return to this light for the verdict.',
+    ];
+    const lines = ['The water remembers you, Stranded. It is not pleased.'];
+    if (!player.shards.king) lines.push('Varge holds the flats east of here — a bowl of dead ships. He will bring the flood when his pride is cut. Keep your feet.');
+    if (!player.shards.mill) lines.push('The Heart-Warden walks the ribs of Amphal, west past the canyon. The canyon drowns at high water — cross at the ebb.');
+    if (!player.shards.mourning) lines.push('The Herald keeps the Maw, deep in the Wrackwood. The crater drains only at dead low water. The dark there is not empty.');
+    lines.push('A merchant of the Driftcourt moors east, off the long dock. And something that is not a merchant waits by the Maw. Spend carefully.');
+    return lines;
+  },
+  null,
+  () => { if (player.ysoleStage === 0){ player.ysoleStage = 1; saveGame(); } }
+);
+addNPC('vael', 'Cartographer Vael', 152, -20,
+  { armor:0x5e5644, accent:0x3a342a, skin:0x8d7a64 },
+  () => [
+    'A live one, on my dock? Mind the planks — the Court doesn\'t insure the drowned twice.',
+    'I chart a coastline that will not hold still. Yesterday I drew next week by accident. Don\'t tell the Guild. Now — you\'ll be wanting goods.',
+  ],
+  [
+    { id:'bead_a', label:"Pilot's Bead", desc:'+1 ambergris flask, forever', price:4000, once:true,
+      owned:()=>player.itemsTaken.includes('shop_bead_a'), buy:()=>{ player.flaskAMax++; player.flaskA++; player.itemsTaken.push('shop_bead_a'); } },
+    { id:'wick', label:'Moth-wick', desc:'+1 glimwick flask, forever', price:3500, once:true,
+      owned:()=>player.itemsTaken.includes('shop_wick'), buy:()=>{ player.flaskGMax++; player.flaskG++; player.itemsTaken.push('shop_wick'); } },
+    { id:'chart', label:'Chart of the Shelf', desc:'beams of light mark every unkindled Lost Light', price:2500, once:true,
+      owned:()=>player.flags.chart, buy:()=>{ player.flags.chart = true; updateChartBeams(); } },
+  ]
+);
+addNPC('anglerwife', 'The Anglerwife', -74, 146,
+  { robe:true, armor:0x232a30, accent:0x171d22, skin:0x39444a, lure:true, eyeGlow:2.2, scale:1.08 },
+  () => {
+    const l = [
+      'Closer, little wrackline. My light is honest tonight — the others in the wood, less so.',
+      'I sell what the dry world cannot. The price is never gold. It is never gold.',
+    ];
+    if (player.flags.door) l.push('You carry the whisper. When the sky asks its question, you know the fourth answer now. Say it facing down.');
+    return l;
+  },
+  [
+    { id:'spike', label:'Deeper Spike', desc:'your pressure spike pierces through foes, half again as deep', price:6000, once:true,
+      owned:()=>player.flags.spike, buy:()=>{ player.flags.spike = true; } },
+    { id:'grasp', label:'Undertow Grasp', desc:'a second spell — the deep pulls your enemies to you', price:5000, once:true,
+      owned:()=>player.spells.includes('grasp'), buy:()=>{ player.spells.push('grasp'); } },
+    { id:'door', label:'Whisper of the Door', desc:'a fourth verdict (your Dread must reach 15)', price:8000, once:true,
+      owned:()=>player.flags.door, can:()=>player.dre>=15, cantText:'your dread is too shallow',
+      buy:()=>{ player.flags.door = true; } },
+  ]
+);
+
+// ---------- world items & wrack-letters ----------
+const ITEMS = [
+  { id:'trident', kind:'weapon', x:10, z:118, label:"Pilot's Trident" },
+  { id:'bead1', kind:'amber', x:50,  z:-158, label:"Pilot's Bead" },
+  { id:'bead2', kind:'amber', x:-160,z:-20,  label:"Pilot's Bead" },
+  { id:'wick1', kind:'glim',  x:-55, z:152,  label:'Moth-wick' },
+  { id:'n1', kind:'nacre', val:600,  x:85,  z:40,   label:'Nacre Cluster' },
+  { id:'n2', kind:'nacre', val:900,  x:-100,z:20,   label:'Nacre Cluster' },
+  { id:'n3', kind:'nacre', val:1500, x:-86, z:176,  label:'Pale Nacre' },
+  { id:'n4', kind:'nacre', val:800,  x:5,   z:-170, label:'Nacre Cluster' },
+  { id:'oilskin', kind:'relic', relic:'oilskin', x:-162, z:-52, label:"Keeper's Oilskin" },
+  { id:'fob', kind:'relic', relic:'fob', x:88, z:-58, label:"Bellwright's Fob" },
+  { id:'vertebra', kind:'relic', relic:'vertebra', x:-130, z:18, label:'Pale Vertebra' },
+  { id:'c1', kind:'chest', power:2, val:400,  x:47,   z:98,   label:'Tide-Chest' },
+  { id:'c2', kind:'chest', power:2, val:500,  x:-28,  z:-63,  label:'Tide-Chest' },
+  { id:'c3', kind:'chest', power:3, val:700,  x:77,   z:-98,  label:'Tide-Chest' },
+  { id:'c4', kind:'chest', power:3, val:800,  x:-118, z:83,   label:'Tide-Chest' },
+  { id:'c5', kind:'chest', power:4, val:1000, x:120,  z:153,  label:'Tide-Chest' },
+  { id:'c6', kind:'chest', power:4, val:1200, x:-8,   z:-188, label:'Tide-Chest' },
+  { id:'c7', kind:'chest', power:5, val:2000, x:280,  z:38,   label:'Tide-Chest' },
+  { id:'l1', kind:'letter', x:8,  z:34,  label:"Keeper's Log", title:"KEEPER'S LOG — THE VIGIL LIGHT",
+    text:'Shift the ninth. No relief came. The relief is in the water; I saw her pass at flood, walking the old road, patient as ever.\n\nI burn what I have. When the oil is gone I will burn what I am. Someone must hold one light, or the Line is only a story.\n\nIf you read this: the lamp answers to anyone. Kindle it. Lie to it that the Line still stands.' },
+  { id:'l2', kind:'letter', x:95, z:60,  label:'Wrack-Letter', title:'A LETTER, TIDE-DELIVERED',
+    text:'Mara — they say the dead walk home at flood, so I will keep this short and leave it where the water takes the mail.\n\nIf I knock, do not open. I love you. Count my knocks: if I remember our number, grieve me. If I do not, bar the door and ring the bell.\n\n— E.' },
+  { id:'l3', kind:'letter', x:-145,z:-18, label:'Scrimshaw Prayer', title:'SCRIMSHAW, CUT INTO RIB',
+    text:'Amphal, who carried the deep on your back: forgive the city in your bones.\n\nWe were cold. You were vast. The render-fires keep the children warm and your heart, great pilgrim, still turns once a tide — we set our clocks by your patience.\n\nWhen you rise, rise slowly.' },
+];
+for (const it of ITEMS){
+  let m;
+  if (it.kind === 'weapon'){
+    m = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.03,.04,1.7,6), M(0x3e4a44,.7,.4));
+    shaft.position.y = .55; m.add(shaft);
+    for (const px of [-.09,0,.09]){
+      const prong = new THREE.Mesh(new THREE.ConeGeometry(.035,.4,5), M(0xa8c4c8,.3,.85,1.2,0x9fd4d8));
+      prong.position.set(px,1.55,0); m.add(prong);
+    }
+    m.rotation.z = .5;
+  } else if (it.kind === 'amber') m = new THREE.Mesh(new THREE.SphereGeometry(.24,10,8), M(0xe0a060,.4,.1,2.2,0xd88840));
+  else if (it.kind === 'glim')  m = new THREE.Mesh(new THREE.SphereGeometry(.22,10,8), M(0x8fc4e8,.4,.1,2.2,0x6fa8d8));
+  else if (it.kind === 'nacre') m = new THREE.Mesh(new THREE.OctahedronGeometry(.28), M(0xe8f0f2,.3,.3,2.0,0xbfe0e8));
+  else if (it.kind === 'relic') m = new THREE.Mesh(new THREE.TorusGeometry(.22,.08,8,14), M(0xd8c890,.4,.4,1.6,0xc8a850));
+  else if (it.kind === 'chest'){
+    m = new THREE.Group();
+    const bx = new THREE.Mesh(new THREE.BoxGeometry(.95,.55,.62), Mwood(0x8a7458));
+    bx.position.y = -.15; m.add(bx);
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(1,.18,.68), Mwood(0x74604a));
+    lid.position.y = .18; m.add(lid);
+    const clasp = new THREE.Mesh(new THREE.BoxGeometry(.12,.18,.06), M(0xc8b070,.4,.7,.6,0xc8a850));
+    clasp.position.set(0,.05,.34); m.add(clasp);
+  }
+  else { m = new THREE.Mesh(new THREE.BoxGeometry(.5,.04,.36), M(0xd8d4c4,.8,0,.7,0xb8b4a4)); }
+  m.position.set(it.x, terrainH(it.x,it.z)+.7, it.z);
+  scene.add(m);
+  it.mesh = m;
+}
+
+// ---------- wrackline (dropped nacre) ----------
+let wrackline = null;
+function makeWracklineMesh(pos){
+  const g = new THREE.Group();
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,2.4,10,1,true),
+    new THREE.MeshBasicMaterial({ color:0xbfe4ee, transparent:true, opacity:.25, side:THREE.DoubleSide, depthWrite:false, blending:THREE.AdditiveBlending }));
+  col.position.y = 1.2; g.add(col);
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(.2,10,8), M(0xe8f4f6,.3,0,3,0xbfe4ee));
+  orb.position.y = .5; g.add(orb);
+  g.position.copy(pos); g.position.y = terrainH(pos.x,pos.z);
+  scene.add(g);
+  return g;
+}
+
+// ---------- projectiles ----------
+const bolts = [];
+const BOLT_KINDS = {
+  spike:   { color:0xbfe8ec, glow:0x8fd4dc, speed:26 },
+  dark:    { color:0x46e0d4, glow:0x2a8a82, speed:14 },
+  harpoon: { color:0x9aa8ac, glow:0x6a7478, speed:22 },
+  wave:    { color:0xd8eef2, glow:0x9fc4cc, speed:12 },
+};
+function spawnBolt(from, to, friendly, dmg, spread=0, kind='dark'){
+  const k = BOLT_KINDS[kind];
+  const dir = new THREE.Vector3().subVectors(to, from); dir.y = 0; dir.normalize();
+  if (spread) dir.applyAxisAngle(new THREE.Vector3(0,1,0), spread);
+  const m = new THREE.Mesh(
+    kind==='harpoon' ? new THREE.ConeGeometry(.08,.7,5) : new THREE.SphereGeometry(.16,8,8),
+    M(k.color,.3,0,3.2,k.glow));
+  if (kind==='harpoon'){ m.rotation.x = Math.PI/2; m.lookAt(new THREE.Vector3().addVectors(from,dir)); }
+  m.position.copy(from); m.position.y = terrainH(from.x,from.z)+1.4;
+  scene.add(m);
+  const l = new THREE.PointLight(k.glow, .9, 5); m.add(l);
+  bolts.push({ m, vel:dir.multiplyScalar(k.speed), dmg, friendly, life:3, pierce: friendly && player.flags.spike, hitSet:new Set(), kind });
+}
+
+// ---------- weapon drops & granting ----------
+const drops = [];
+function giveWeapon(w, andEquip=false){
+  if (player.inv.length >= 40){
+    gainNacre(300 * w.tier);
+    showMessage('Your arms are full — the sea takes it back as nacre', '#9fb4ba', 2400);
+    return;
+  }
+  player.inv.push(w);
+  if (andEquip){ player.equipIdx = player.inv.length - 1; refreshWeaponVisual(); }
+  showMessage(w.name.toUpperCase() + (w.fxDesc ? ' — ' + w.fxDesc : ''), WTIERS[w.tier-1][1], 3800);
+  sfx('pickup');
+  saveGame();
+}
+function dropWeapon(pos, power){
+  const w = genWeapon(power);
+  const m = new THREE.Mesh(new THREE.OctahedronGeometry(.3), M(w.color,.3,.5,1.8,w.color));
+  m.position.set(pos.x, terrainH(pos.x,pos.z)+.8, pos.z);
+  scene.add(m);
+  drops.push({ w, m, x:pos.x, z:pos.z });
+}
+
+// shockwave rings (visual)
+const rings = [];
+function ringFx(pos, maxR){
+  const r = new THREE.Mesh(new THREE.RingGeometry(.4,.7,28),
+    new THREE.MeshBasicMaterial({ color:0xbfe4ee, transparent:true, opacity:.85, side:THREE.DoubleSide, depthWrite:false }));
+  r.rotation.x = -Math.PI/2;
+  r.position.set(pos.x, terrainH(pos.x,pos.z)+.12, pos.z);
+  scene.add(r);
+  rings.push({ r, t:0, maxR });
+}
+
+// ---------- delayed spell strikes ----------
+const moonfalls = [];
+function updateMoonfalls(dt){
+  for (let i=moonfalls.length-1; i>=0; i--){
+    const m = moonfalls[i];
+    m.t -= dt;
+    if (m.t <= 0){
+      ringFx(new THREE.Vector3(m.x, 0, m.z), 5.5);
+      sfx('pulse'); shake(.35);
+      const dmg = 35 + player.dre*3;
+      for (const f of foes){
+        if (!f.alive) continue;
+        if (Math.hypot(f.group.position.x-m.x, f.group.position.z-m.z) < 5.5) f.hurt(dmg);
+      }
+      moonfalls.splice(i,1);
+    }
+  }
+}
+
+// ---------- the Echo (spirit summon) ----------
+let echo = null, echoCd = 0;
+function summonEcho(){
+  if (!playing || !player.alive || menuOpen || dialogActive || cine) return;
+  if (echo){ showMessage('An Echo already walks with you', '#9fb4ba', 1400); return; }
+  if (echoCd > 0){ showMessage('The bell is still ringing — wait', '#9fb4ba', 1400); return; }
+  if (player.gl < 40){ showMessage('Not enough Glim', '#8fb4d8', 1200); return; }
+  if (player.moveState === 'swim') return;
+  player.gl -= 40;
+  const h = makeHumanoid({ armor:0x9fd4d8, accent:0x6fa8b8, skin:0xbfe4ee, weapon:'sword' });
+  h.group.traverse(o=>{
+    if (o.isMesh){
+      o.material = o.material.clone();
+      o.material.transparent = true;
+      o.material.opacity = .5;
+      o.castShadow = false;
+    }
+  });
+  h.group.position.copy(player.pos);
+  scene.add(h.group);
+  echo = { group:h.group, parts:h.parts, t:60, atkCool:0, walkT:0 };
+  showMessage('AN ECHO OF THE LIGHT-LINE ANSWERS', '#bfe4ee', 2500);
+  sfx('knell');
+}
+function updateEcho(dt){
+  echoCd -= dt;
+  if (!echo) return;
+  echo.t -= dt;
+  if (echo.t <= 0){
+    scene.remove(echo.group);
+    echo = null;
+    echoCd = 30;
+    showMessage('The Echo returns to the Line', '#9fb4ba', 2000);
+    return;
+  }
+  const ep = echo.group.position;
+  ep.y = terrainH(ep.x, ep.z);
+  let target = null, best = 26;
+  for (const f of foes){
+    if (!f.alive || f.state==='dormant' || f.state==='lure' || f.state==='statue') continue;
+    if (f.isBoss && !f.engaged) continue;
+    const d = f.group.position.distanceTo(player.pos);
+    if (d < best){ best = d; target = f; }
+  }
+  echo.atkCool -= dt;
+  const dest = target ? target.group.position : player.pos;
+  const dx = dest.x-ep.x, dz = dest.z-ep.z;
+  const dd = Math.hypot(dx,dz);
+  const wantDist = target ? 1.9 : 2.6;
+  if (dd > wantDist){
+    ep.x += dx/dd*5*dt; ep.z += dz/dd*5*dt;
+    echo.walkT += dt*8;
+    const sw = Math.sin(echo.walkT)*.55;
+    echo.parts.legR.rotation.x = sw; echo.parts.legL.rotation.x = -sw;
+  }
+  echo.group.rotation.y = Math.atan2(dx,dz);
+  if (target && dd < 2.4 && echo.atkCool <= 0){
+    echo.atkCool = 1.2;
+    echo.parts.armR.rotation.x = -2.2;
+    setTimeout(()=>{ if (echo) echo.parts.armR.rotation.x = 0; }, 250);
+    target.hurt(10 + player.glm*1.5);
+  }
+}
+
+// ---------- the chart (map screen) ----------
+let mapBase = null;
+function renderMapBase(){
+  mapBase = document.createElement('canvas');
+  mapBase.width = mapBase.height = 560;
+  const c = mapBase.getContext('2d');
+  const RC = { strand:'#8d8878', wood:'#46523f', reaches:'#d9d4c4', fall:'#a39c8b', maw:'#303640',
+    shelf:'#3a5a58', glasswick:'#39493f', lethe:'#5a6662', approach:'#6e6a5e' };
+  const N = 140, cell = 560/N;
+  for (let i=0;i<N;i++) for (let j=0;j<N;j++){
+    const x = -320 + (i+.5)*(640/N), z = -320 + (j+.5)*(640/N);
+    const h = terrainH(x,z);
+    if (h < 0.3){
+      const d = clamp01(-h/8);
+      c.fillStyle = `rgb(${Math.round(40-20*d)},${Math.round(95-35*d)},${Math.round(98-35*d)})`;
+    } else {
+      c.fillStyle = RC[regionAt(x,z)] || '#8d8878';
+      c.globalAlpha = .65 + clamp01(h/10)*.35;
+    }
+    c.fillRect(i*cell, j*cell, cell+1, cell+1);
+    c.globalAlpha = 1;
+  }
+}
+function w2m(x){ return (x+320)/640*560; }
+function openMap(){
+  if (menuOpen || dialogActive || cine || !playing) return;
+  if (!mapBase) renderMapBase();
+  menuOpen = true;
+  document.exitPointerLock();
+  const c = $('mapCanvas').getContext('2d');
+  c.drawImage(mapBase, 0, 0);
+  for (const L of LIGHTS){
+    c.fillStyle = L.kindled ? '#ffd9a0' : 'rgba(220,230,235,.35)';
+    c.beginPath(); c.arc(w2m(L.x), w2m(L.z), 5, 0, 7); c.fill();
+  }
+  for (const v of VAULTS){
+    c.strokeStyle = '#46e0d4'; c.lineWidth = 2;
+    c.strokeRect(w2m(v.x)-4, w2m(v.z)-4, 8, 8);
+  }
+  for (const b of bosses){
+    if (!b.alive) continue;
+    c.fillStyle = '#c96a5a'; c.font = 'bold 14px serif'; c.textAlign='center';
+    c.fillText('☠', w2m(b.bdef.x), w2m(b.bdef.z)+5);
+  }
+  c.fillStyle = '#ffffff';
+  c.beginPath(); c.arc(w2m(player.pos.x), w2m(player.pos.z), 5, 0, 7); c.fill();
+  c.strokeStyle = '#ffffff'; c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(w2m(player.pos.x), w2m(player.pos.z));
+  c.lineTo(w2m(player.pos.x)+Math.sin(player.facing)*12, w2m(player.pos.z)+Math.cos(player.facing)*12);
+  c.stroke();
+  $('mapMenu').style.display = 'flex';
+}
+$('btnMapBack').onclick = () => closeMenus();
+
+// ---------- keeper's signs & bloodstains ----------
+const SIGNS = [
+  [10,52,'Tide ahead. Patience, then haste.'],
+  [88,28,'The dead keep the flood\'s schedule. Keep the ebb\'s.'],
+  [58,46,'Pride ahead. It holds the water back.'],
+  [-10,124,'Not every light is a lamp.'],
+  [40,-145,'This sea was finished. Listen to how quiet finished is.'],
+  [-145,-25,'The city prays the heart still turns. Pray it turns slower.'],
+  [-78,148,'Down is open only when the water remembers to leave.'],
+  [196,34,'The road east drowns at the flood. The thing at its end does not.'],
+  [100,134,'Streets below at the ebb. The windows watch regardless.'],
+  [96,-114,'Glass remembers the heat that made it. Walk soft.'],
+  [45,92,'A vault. Something keeps it. Something is kept.'],
+  [150,-24,'The Court charges fair and charges twice.'],
+];
+let nearSign = null;
+for (const s of SIGNS){
+  const m = new THREE.Mesh(new THREE.ConeGeometry(.22,.8,5), M(0x3e4a48,.7,.2,1.2,0x46e0d4));
+  m.position.set(s[0], terrainH(s[0],s[1])+.4, s[1]);
+  scene.add(m);
+  s.push(m);
+}
+const STAIN_KEY = 'moonwrack-stains';
+const stainMat = new THREE.MeshBasicMaterial({ color:0x5a1c18, transparent:true, opacity:.55 });
+function addStainMesh(x, z){
+  const m = new THREE.Mesh(new THREE.CircleGeometry(.7, 10), stainMat);
+  m.rotation.x = -Math.PI/2;
+  m.position.set(x, terrainH(x,z)+.06, z);
+  scene.add(m);
+}
+let stains = [];
+try { stains = JSON.parse(localStorage.getItem(STAIN_KEY)) || []; } catch(e){}
+for (const s of stains) addStainMesh(s[0], s[1]);
+function recordStain(x, z){
+  stains.push([+x.toFixed(1), +z.toFixed(1)]);
+  if (stains.length > 12) stains.shift();
+  localStorage.setItem(STAIN_KEY, JSON.stringify(stains));
+  addStainMesh(x, z);
+}
+
+// ---------- weather over the Shelf ----------
+let weather = { mode:'clear', t:45, mul:1 };
+let lightningT = 0;
+const rain = (()=>{
+  const N=1400, arr=new Float32Array(N*3);
+  for (let i=0;i<N;i++){ arr[i*3]=rand(-60,60); arr[i*3+1]=rand(0,40); arr[i*3+2]=rand(-60,60); }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(arr,3));
+  const p=new THREE.Points(g, new THREE.PointsMaterial({ color:0xa8c4cc, size:.16, transparent:true, opacity:.65 }));
+  p.visible=false; scene.add(p); return p;
+})();
+function setWeather(mode, dur){
+  weather.mode = mode;
+  weather.t = dur || rand(50,110);
+  weather.mul = { clear:1, mist:.55, rain:.8, storm:.5 }[mode];
+  rain.visible = (mode==='rain' || mode==='storm');
+}
+function updateWeather(dt){
+  weather.t -= dt;
+  if (weather.t <= 0){
+    const r = Math.random();
+    setWeather(r<.45 ? 'clear' : r<.65 ? 'mist' : r<.9 ? 'rain' : 'storm');
+    if (weather.mode === 'mist') showMessage('A sea-mist closes in', '#9fb4ba', 2200);
+    if (weather.mode === 'storm') showMessage('A wrack-storm breaks', '#bfe4ee', 2200);
+  }
+  if (rain.visible){
+    rain.position.set(player.pos.x, 0, player.pos.z);
+    const a = rain.geometry.attributes.position;
+    const fall = weather.mode === 'storm' ? 48 : 30;
+    for (let i=0;i<a.count;i++){
+      let y = a.getY(i) - dt*fall;
+      if (y < 0) y = 40;
+      a.setY(i, y);
+    }
+    a.needsUpdate = true;
+  }
+  if (weather.mode === 'storm' && lightningT <= 0 && Math.random() < dt*.2) lightningT = .18;
+  if (lightningT > 0){ lightningT -= dt; hemi.intensity = 3.2; }
+  else hemi.intensity = 1.0;
+}
+
+// ---------- audio ----------
+let AC=null, masterG, lowpass, musicNodes=[], droneA=null;
+function initAudio(){
+  if (AC) return;
+  AC = new (window.AudioContext || window.webkitAudioContext)();
+  masterG = AC.createGain(); masterG.gain.value = .5;
+  lowpass = AC.createBiquadFilter(); lowpass.type='lowpass'; lowpass.frequency.value = 18000;
+  masterG.connect(lowpass); lowpass.connect(AC.destination);
+  // wind & wash
+  const len = AC.sampleRate*2, buf = AC.createBuffer(1,len,AC.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i=0;i<len;i++) d[i] = Math.random()*2-1;
+  const src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+  const f = AC.createBiquadFilter(); f.type='lowpass'; f.frequency.value = 380;
+  const g = AC.createGain(); g.gain.value = .05;
+  src.connect(f); f.connect(g); g.connect(masterG); src.start();
+  music('ambient');
+}
+function music(mode){
+  if (!AC) return;
+  for (const n of musicNodes){ try{ n.stop ? n.stop() : n.disconnect(); }catch(e){} }
+  musicNodes = []; droneA = null;
+  const mk = (freq, type, vol) => {
+    const o = AC.createOscillator(); o.type = type; o.frequency.value = freq;
+    const gg = AC.createGain(); gg.gain.value = 0;
+    gg.gain.linearRampToValueAtTime(vol, AC.currentTime+2.5);
+    o.connect(gg); gg.connect(masterG); o.start();
+    musicNodes.push(o, gg);
+    return o;
+  };
+  if (mode === 'ambient'){
+    droneA = mk(55, 'sine', .034);
+    mk(110, 'sine', .016); mk(164.8, 'triangle', .008);
+  } else {
+    mk(49, 'sawtooth', .028); mk(52, 'sawtooth', .022); mk(98, 'triangle', .018);
+    const o = AC.createOscillator(); o.type='sine'; o.frequency.value = 32.7;
+    const gg = AC.createGain(); gg.gain.value = .05;
+    const lfo = AC.createOscillator(); lfo.frequency.value = 2.0;
+    const lg = AC.createGain(); lg.gain.value = .04;
+    lfo.connect(lg); lg.connect(gg.gain);
+    o.connect(gg); gg.connect(masterG); o.start(); lfo.start();
+    musicNodes.push(o,gg,lfo,lg);
+  }
+}
+function sfx(name){
+  if (!AC) return;
+  const t = AC.currentTime;
+  const env = (node, vol, a, dur) => {
+    const g = AC.createGain();
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+a);
+    g.gain.exponentialRampToValueAtTime(.0001, t+dur);
+    node.connect(g); g.connect(masterG);
+  };
+  const noise = (dur) => {
+    const len = AC.sampleRate*dur, buf = AC.createBuffer(1,len,AC.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i=0;i<len;i++) d[i]=Math.random()*2-1;
+    const s = AC.createBufferSource(); s.buffer=buf; return s;
+  };
+  switch (name){
+    case 'swing': { const n=noise(.18); const f=AC.createBiquadFilter(); f.type='bandpass'; f.frequency.setValueAtTime(900,t); f.frequency.exponentialRampToValueAtTime(2400,t+.12); n.connect(f); env(f,.25,.01,.18); n.start(); break; }
+    case 'hit':   { const o=AC.createOscillator(); o.type='sine'; o.frequency.setValueAtTime(160,t); o.frequency.exponentialRampToValueAtTime(50,t+.15); env(o,.4,.005,.2); o.start(); o.stop(t+.25);
+                    const n=noise(.1); const f=AC.createBiquadFilter(); f.type='lowpass'; f.frequency.value=800; n.connect(f); env(f,.2,.005,.1); n.start(); break; }
+    case 'roll':  { const n=noise(.25); const f=AC.createBiquadFilter(); f.type='lowpass'; f.frequency.value=500; n.connect(f); env(f,.18,.02,.25); n.start(); break; }
+    case 'splash':{ const n=noise(.35); const f=AC.createBiquadFilter(); f.type='bandpass'; f.frequency.value=1200; n.connect(f); env(f,.22,.02,.35); n.start(); break; }
+    case 'flask': { const o=AC.createOscillator(); o.frequency.setValueAtTime(300,t); o.frequency.linearRampToValueAtTime(620,t+.4); env(o,.16,.05,.5); o.start(); o.stop(t+.55); break; }
+    case 'grace': case 'kindle': { for (const [f0,dl] of [[660,0],[880,.12],[1320,.24]]){ const o=AC.createOscillator(); o.frequency.value=f0; const g=AC.createGain(); g.gain.setValueAtTime(0,t+dl); g.gain.linearRampToValueAtTime(.12,t+dl+.02); g.gain.exponentialRampToValueAtTime(.0001,t+dl+1.4); o.connect(g); g.connect(masterG); o.start(t+dl); o.stop(t+dl+1.5);} break; }
+    case 'knell': { for (const [f0,vol] of [[196,.22],[392,.12],[587,.06]]){ const o=AC.createOscillator(); o.frequency.value=f0; env(o,vol,.005,2.2); o.start(); o.stop(t+2.3);} break; }
+    case 'felled':{ const o=AC.createOscillator(); o.frequency.setValueAtTime(520,t); o.frequency.exponentialRampToValueAtTime(260,t+.3); env(o,.14,.01,.4); o.start(); o.stop(t+.45); break; }
+    case 'parry': { for (const f0 of [1320,1980]){ const o=AC.createOscillator(); o.frequency.value=f0; env(o,.12,.004,.4); o.start(); o.stop(t+.45);} break; }
+    case 'death': { const o=AC.createOscillator(); o.type='sawtooth'; o.frequency.setValueAtTime(110,t); o.frequency.exponentialRampToValueAtTime(35,t+1.6); env(o,.22,.02,1.8); o.start(); o.stop(t+2); break; }
+    case 'levelup':{ for (const [f0,dl] of [[440,0],[554,.1],[659,.2],[880,.3]]){ const o=AC.createOscillator(); o.frequency.value=f0; const g=AC.createGain(); g.gain.setValueAtTime(0,t+dl); g.gain.linearRampToValueAtTime(.1,t+dl+.02); g.gain.exponentialRampToValueAtTime(.0001,t+dl+.6); o.connect(g); g.connect(masterG); o.start(t+dl); o.stop(t+dl+.7);} break; }
+    case 'roar':  { const o=AC.createOscillator(); o.type='sawtooth'; o.frequency.setValueAtTime(70,t); o.frequency.exponentialRampToValueAtTime(38,t+1.1); const f=AC.createBiquadFilter(); f.type='lowpass'; f.frequency.value=300; o.connect(f); env(f,.4,.05,1.3); o.start(); o.stop(t+1.4); break; }
+    case 'pulse': { const o=AC.createOscillator(); o.type='sine'; o.frequency.setValueAtTime(60,t); o.frequency.exponentialRampToValueAtTime(30,t+.5); env(o,.5,.01,.6); o.start(); o.stop(t+.7); break; }
+    case 'windup':{ const o=AC.createOscillator(); o.frequency.setValueAtTime(180,t); o.frequency.linearRampToValueAtTime(320,t+.3); env(o,.06,.02,.35); o.start(); o.stop(t+.4); break; }
+    case 'aggro': { const o=AC.createOscillator(); o.type='square'; o.frequency.value=240; env(o,.05,.01,.15); o.start(); o.stop(t+.2); break; }
+    case 'cast':  { const o=AC.createOscillator(); o.type='triangle'; o.frequency.setValueAtTime(700,t); o.frequency.exponentialRampToValueAtTime(1400,t+.18); env(o,.12,.01,.25); o.start(); o.stop(t+.3); break; }
+    case 'harpoon':{ const n=noise(.15); const f=AC.createBiquadFilter(); f.type='highpass'; f.frequency.value=1800; n.connect(f); env(f,.18,.005,.15); n.start(); break; }
+    case 'pickup':{ const o=AC.createOscillator(); o.frequency.setValueAtTime(880,t); o.frequency.linearRampToValueAtTime(1100,t+.15); env(o,.1,.01,.3); o.start(); o.stop(t+.35); break; }
+  }
+}
+
+// ---------- cutscenes ----------
+let cine = null;
+function playCine(shots, onDone){
+  cine = { shots, i:0, t:0, onDone };
+  $('cineTop').style.height = '12%'; $('cineBot').style.height = '12%';
+  $('cineSkip').style.opacity = .8;
+  $('prompt').style.opacity = 0;
+  setLock(null);
+}
+function endCine(){
+  if (!cine) return;
+  const done = cine.onDone;
+  cine = null;
+  $('cineTop').style.height = '0'; $('cineBot').style.height = '0';
+  $('cineText').style.opacity = 0; $('cineSkip').style.opacity = 0;
+  if (done) done();
+}
+const _cineLook = new THREE.Vector3();
+function updateCine(dt){
+  const s = cine.shots[cine.i];
+  cine.t += dt;
+  const k = smooth(clamp01(cine.t / s.dur));
+  camera.position.set(lerp(s.a[0],s.b[0],k), lerp(s.a[1],s.b[1],k), lerp(s.a[2],s.b[2],k));
+  if (s.lb) _cineLook.set(lerp(s.la[0],s.lb[0],k), lerp(s.la[1],s.lb[1],k), lerp(s.la[2],s.lb[2],k));
+  else _cineLook.set(s.la[0], s.la[1], s.la[2]);
+  camera.lookAt(_cineLook);
+  const el = $('cineText');
+  if (el.textContent !== s.text) el.textContent = s.text;
+  el.style.opacity = (cine.t > .35 && cine.t < s.dur - .5) ? 1 : 0;
+  if (cine.t >= s.dur){
+    cine.i++; cine.t = 0;
+    if (cine.i >= cine.shots.length) endCine();
+  }
+}
+function openingCine(){
+  playCine([
+    { a:[2,30,-80], b:[2,20,-30], la:[0,320,-700], dur:6.5,
+      text:'The Moon broke. Its ring hangs where the month should be, and the sea below keeps a madman\'s time.' },
+    { a:[120,12,90], b:[85,7,62], la:[40,2,40], dur:6.5,
+      text:'Each flood, the drowned walk home. Each ebb, they kneel where it leaves them. The lights that kept the schedule have gone out — all but one.' },
+    { a:[14,7,54], b:[6,3.6,48], la:[2,5,44], dur:6,
+      text:'You are Stranded — refused by the water, twice now. Refused things wash ashore. Walk.' },
+  ]);
+}
+const BOSS_EPIGRAPH = {
+  king:  'He kept the tide\'s schedule when the schedule died. He keeps it still. Look what it keeps.',
+  heart: 'The city prays the heart never stops. The heart prays that it may.',
+  herald:'When the Undertow wants something said, it sends up a shape. The shape does not speak. It is the punctuation.',
+  abbess:'She rang the bell that stilled a sea, and has spent every tide since apologizing. She will still ring it again.',
+  vessel:'It practiced being the Moon for so long that the water believes it. The water is the only one who does.',
+};
+function bossCine(b){
+  const c = b.bdef, h = terrainH(c.x, c.z);
+  playCine([
+    { a:[c.x+14, h+9, c.z+12], b:[c.x-12, h+5, c.z+11], la:[c.x, h+4, c.z], dur:6, text:BOSS_EPIGRAPH[c.id] },
+  ]);
+}
+
+// ---------- UI helpers ----------
+let msgTimer = null;
+function showMessage(text, color='#dff0f4', dur=2400){
+  const el = $('message');
+  el.textContent = text; el.style.color = color; el.style.opacity = 1;
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(()=> el.style.opacity = 0, dur);
+}
+function banner(text, cls, sub=''){
+  const b = $('banner');
+  b.className = cls; b.textContent = text;
+  b.style.letterSpacing = '6px';
+  requestAnimationFrame(()=>{ b.style.opacity = 1; b.style.letterSpacing = '16px'; });
+  const s = $('bannerSub');
+  s.textContent = sub; if (sub) s.style.opacity = 1;
+  setTimeout(()=>{ b.style.opacity = 0; s.style.opacity = 0; }, 4200);
+}
+let nacreGainTimer=null, nacreGainAcc=0;
+const RELIC_INFO = {
+  oilskin: ["KEEPER'S OILSKIN", 'your blood remembers being kept — max HP raised'],
+  fob:     ["BELLWRIGHT'S FOB", 'your breath returns on schedule — stamina recovers faster'],
+  vertebra:['PALE VERTEBRA', 'the dead tithe to you — nacre gains increased'],
+  unrung:  ['THE UNRUNG BELL', 'your Mourning Knell carries much further'],
+};
+function grantRelic(id){
+  if (player.relics.includes(id)) return;
+  player.relics.push(id);
+  const r = RELIC_INFO[id];
+  showMessage(r[0] + ' — ' + r[1], '#e8d8a8', 4500);
+  sfx('levelup');
+}
+function gainNacre(n){
+  n = Math.round(n * (player.relics.includes('vertebra') ? 1.2 : 1));
+  player.nacre += n;
+  nacreGainAcc += n;
+  const el = $('nacreGain');
+  el.textContent = '+' + nacreGainAcc;
+  el.style.opacity = 1;
+  clearTimeout(nacreGainTimer);
+  nacreGainTimer = setTimeout(()=>{ el.style.opacity = 0; nacreGainAcc = 0; }, 1600);
+}
+function shake(n){ camShake = Math.max(camShake, n); }
+function damagePlayer(dmg, attacker){
+  if (!player.alive || player.iframes) return;
+  // a perfectly timed guard turns the blow aside entirely
+  if (player.parryT > 0 && attacker && !attacker.isBoss){
+    attacker.state = 'stagger'; attacker.t = -1.2;
+    attacker.riposteT = 2.5;
+    player.parryT = 0;
+    sfx('parry'); shake(.25);
+    showMessage('PARRIED', '#dff0f4', 900);
+    return;
+  }
+  const g = player.garbs[player.garbIdx];
+  dmg *= 1 - (g ? g.def : 0);
+  if (player.blocking && player.br > 0 && player.moveState !== 'swim'){
+    player.br = Math.max(0, player.br - dmg*1.1);
+    player.gcT = .7;
+    dmg *= .25;
+    if (player.br <= 0){
+      player.action = { name:'stunned', t:0, dur:.9 };
+      player.blocking = false;
+      showMessage('GUARD BROKEN', '#c9a8a0', 1300);
+      shake(.5);
+    }
+  }
+  player.hp -= dmg;
+  $('vignette').style.opacity = 1;
+  setTimeout(()=> $('vignette').style.opacity = 0, 240);
+  shake(.45);
+  sfx('hit');
+  if (player.hp <= 0){ player.hp = 0; playerDie(); }
+}
+function playerDie(){
+  player.alive = false; player.deadT = 0;
+  player.action = null;
+  player.blocking = false;
+  recordStain(player.pos.x, player.pos.z);
+  dismount();
+  setLock(null);
+  banner('STRANDED AGAIN', 'died', 'the sea returns what it cannot keep');
+  sfx('death');
+  $('fade').style.opacity = 1;
+}
+function respawn(){
+  if (wrackline){ scene.remove(wrackline.mesh); wrackline = null; }
+  if (player.nacre > 0){
+    wrackline = { pos: player.pos.clone(), nacre: player.nacre, mesh: makeWracklineMesh(player.pos) };
+    player.nacre = 0;
+  }
+  const L = LIGHTS[player.lastLight];
+  player.pos.set(L.x+2, 0, L.z+2);
+  player.hp = maxHP(); player.br = maxBR(); player.gl = maxGL();
+  player.flaskA = player.flaskAMax; player.flaskG = player.flaskGMax;
+  player.alive = true; player.iframes = false;
+  knight.group.rotation.x = 0;
+  for (const f of foes) if (!f.isBoss) f.reset();
+  if (activeBoss){ const b = activeBoss; activeBoss = null; releaseBossFx(); if (b.alive) b.reset(); }
+  scene.fog.near = FOG.near; scene.fog.far = FOG.far;
+  $('fade').style.opacity = 0;
+  saveGame();
+}
+
+// ---------- save / load ----------
+function saveGame(){
+  localStorage.setItem(SAVE_KEY, JSON.stringify({
+    v:1, vig:player.vig, bre:player.bre, sin:player.sin, poi:player.poi, glm:player.glm, dre:player.dre,
+    nacre:player.nacre, flaskAMax:player.flaskAMax, flaskGMax:player.flaskGMax,
+    inv:player.inv, equipIdx:player.equipIdx,
+    shards:player.shards, flags:player.flags, ysoleStage:player.ysoleStage,
+    relics:player.relics, seenCine:player.seenCine, ng:player.ng,
+    garbs:player.garbs, garbIdx:player.garbIdx, spells:player.spells, spellIdx:player.spellIdx,
+    items:player.itemsTaken, lights:LIGHTS.map(l=>l.kindled), lastLight:player.lastLight,
+    bossesDead: bosses.map(b=>!b.alive), ending:player.ending,
+  }));
+}
+function loadGame(){
+  try {
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (!d) return false;
+    Object.assign(player, { vig:d.vig, bre:d.bre, sin:d.sin, poi:d.poi, glm:d.glm, dre:d.dre,
+      nacre:d.nacre, flaskAMax:d.flaskAMax, flaskGMax:d.flaskGMax,
+      inv:(d.inv && d.inv.length) ? d.inv : [starterSword()],
+      equipIdx: Math.min(d.equipIdx||0, ((d.inv && d.inv.length) || 1) - 1),
+      shards:d.shards, flags:d.flags, ysoleStage:d.ysoleStage||0,
+      relics:d.relics||[], seenCine:d.seenCine||{}, ng:d.ng||0,
+      garbs:(d.garbs && d.garbs.length) ? d.garbs : [starterGarb()],
+      garbIdx: Math.min(d.garbIdx||0, ((d.garbs && d.garbs.length) || 1) - 1),
+      spells:(d.spells && d.spells.length) ? d.spells : ['spike'],
+      spellIdx: Math.min(d.spellIdx||0, ((d.spells && d.spells.length) || 1) - 1),
+      itemsTaken:d.items||[], lastLight:d.lastLight||0, ending:d.ending||null });
+    (d.lights||[]).forEach((k,i)=>{ if (LIGHTS[i]){ LIGHTS[i].kindled = k; applyLightVisual(LIGHTS[i]); } });
+    (d.bossesDead||[]).forEach((dead,i)=>{ if (dead && bosses[i]){ bosses[i].alive = false; bosses[i].group.visible = false; } });
+    for (const it of ITEMS) if (player.itemsTaken.includes(it.id)) it.mesh.visible = false;
+    updateChartBeams();
+    if (player.ending) applyEndingWorld(player.ending);
+    return true;
+  } catch(e){ return false; }
+}
+
+// ---------- input ----------
+const keys = {};
+let playing = false, menuOpen = false, dialogActive = false;
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (!playing) return;
+  if (cine){
+    if (e.code === 'Space' || e.code === 'KeyE' || e.code === 'Enter'){ e.preventDefault(); endCine(); }
+    return;
+  }
+  if (e.code === 'Tab') e.preventDefault();
+  if (dialogActive){ if (e.code === 'KeyE') advanceDialog(); return; }
+  if (menuOpen || !player.alive) return;
+  if (e.code === 'KeyR') tryAction('flaskA');
+  if (e.code === 'KeyG') tryAction('flaskG');
+  if (e.code === 'KeyF') tryAction('spike');
+  if (e.code === 'KeyV') tryAction('knell');
+  if (e.code === 'Space'){ e.preventDefault(); tryAction(player.moveState==='swim' ? 'surge' : 'roll'); }
+  if (e.code === 'KeyQ') toggleLock();
+  if (e.code === 'KeyE') interact();
+  if (e.code === 'KeyH') toggleMount();
+  if (e.code === 'KeyB') summonEcho();
+  if (e.code === 'KeyM') openMap();
+  if (e.code === 'KeyX'){
+    if (player.spells.length > 1){
+      player.spellIdx = (player.spellIdx + 1) % player.spells.length;
+      sfx('pickup');
+    }
+  }
+  if (e.code === 'KeyC' && !e.repeat){
+    if (!player.action && !player.mounted && player.moveState !== 'swim' && player.alive){
+      player.blocking = true;
+      player.parryT = .22;
+    }
+  }
+  if (e.code === 'Tab'){
+    if (player.inv.length > 1){
+      player.equipIdx = (player.equipIdx + 1) % player.inv.length;
+      refreshWeaponVisual();
+      sfx('pickup');
+    }
+  }
+  if (e.code === 'KeyI') openInventory();
+});
+addEventListener('keyup', e => {
+  keys[e.code] = false;
+  if (e.code === 'KeyC') player.blocking = false;
+});
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('mousedown', e => {
+  if (!playing || menuOpen || dialogActive || cine) return;
+  if (document.pointerLockElement !== renderer.domElement) return;
+  if (!player.alive) return;
+  if (e.button === 0) tryAction('light');
+  if (e.button === 2) tryAction('heavy');
+});
+addEventListener('mousemove', e => {
+  if (document.pointerLockElement !== renderer.domElement) return;
+  yaw   -= e.movementX * 0.0026;
+  pitch += e.movementY * 0.0022;
+  pitch = clamp(pitch, -0.5, 1.1);
+});
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === renderer.domElement;
+  if (playing && !locked && !menuOpen && !dialogActive && !player.ending) $('resume').style.display = 'flex';
+  else $('resume').style.display = 'none';
+});
+$('resume').addEventListener('click', () => {
+  renderer.domElement.requestPointerLock();
+  $('resume').style.display = 'none';
+});
+
+function tryAction(name){
+  if (player.action) return;
+  if (player.mounted && name !== 'light') return;                 // only light strikes from the saddle
+  if (player.moveState === 'swim' && name !== 'surge') return;   // the sea allows nothing else
+  const w = equipped();
+  let cost = { light:16, heavy:30, roll:24, surge:15 }[name];
+  if ((name === 'light' || name === 'heavy')){
+    cost *= w.costM * (w.fx === 'breath' ? .7 : 1);
+  }
+  if (name === 'flaskA' || name === 'flaskG'){
+    const which = name === 'flaskA' ? 'flaskA' : 'flaskG';
+    if (player[which] <= 0){ showMessage(name==='flaskA' ? 'No ambergris remains' : 'No glimwicks remain', '#9fb4ba', 1200); return; }
+    player.action = { name, t:0, dur:.85, fired:false };
+    return;
+  }
+  if (name === 'spike'){
+    const sp = player.spells[player.spellIdx];
+    const spCost = SPELLS[sp].cost;
+    if (player.gl < spCost){ showMessage('Not enough Glim', '#8fb4d8', 1200); return; }
+    player.gl -= spCost;
+    player.blocking = false;
+    player.action = { name, t:0, dur:.55, fired:false, spell:sp };
+    sfx('cast');
+    return;
+  }
+  if (name === 'knell'){
+    if (player.gl < 25){ showMessage('Not enough Glim', '#8fb4d8', 1200); return; }
+    player.gl -= 25;
+    player.action = { name, t:0, dur:.7, fired:false };
+    return;
+  }
+  if (name === 'roll' || name === 'surge'){
+    if (player.br <= 0) return;
+    player.br = Math.max(0, player.br - cost);
+    player.regenDelay = .8;
+    const mv = moveInput();
+    const a = mv.lengthSq() > 0 ? Math.atan2(mv.x, mv.z) : player.facing;
+    const wading = player.moveState === 'wade';
+    player.action = { name, t:0, dur: name==='surge' ? .4 : wading ? .4 : .46, dir:a,
+      iframesUntil: name==='surge' ? 0 : wading ? .18 : .32 };
+    if (name === 'roll') player.iframes = true;
+    sfx(wading || name==='surge' ? 'splash' : 'roll');
+    return;
+  }
+  // attacks
+  if (player.br < cost*0.4) return;
+  player.br = Math.max(0, player.br - cost);
+  player.regenDelay = .8;
+  const wadeMult = (player.moveState === 'wade' ? w.wadePen : 1) / w.spd;
+  const dur = (name==='light' ? .5 : .82) * wadeMult;
+  player.action = { name, t:0, dur, didHit:new Set(),
+    wStart:(name==='light'?.16:.38)*wadeMult, wEnd:(name==='light'?.34:.58)*wadeMult };
+  sfx('swing');
+}
+
+function moveInput(){
+  const v = new THREE.Vector3(
+    (keys['KeyD']?1:0) - (keys['KeyA']?1:0), 0,
+    (keys['KeyS']?1:0) - (keys['KeyW']?1:0)
+  );
+  if (v.lengthSq() === 0) return v;
+  v.normalize();
+  v.applyAxisAngle(new THREE.Vector3(0,1,0), yaw);
+  return v;
+}
+function toggleLock(){
+  if (lockTarget){ setLock(null); return; }
+  let best = null, bestD = 32;
+  for (const f of foes){
+    if (!f.alive || f.state === 'dormant' || f.state === 'lure' || f.state === 'statue') continue;
+    if (f.isBoss && !f.engaged) continue;
+    const d = f.group.position.distanceTo(player.pos);
+    if (d < bestD){ bestD = d; best = f; }
+  }
+  setLock(best);
+}
+function setLock(f){
+  lockTarget = f;
+  lockMarker.visible = !!f;
+}
+
+// ---------- dialogue & shops ----------
+let dlg = null;
+function startDialog(npc){
+  dlg = { npc, lines: npc.getLines(), i: 0 };
+  dialogActive = true;
+  $('dlgName').textContent = npc.name;
+  $('dlgLine').textContent = dlg.lines[0];
+  $('dlgHint').textContent = 'E — continue';
+  $('dialog').style.display = 'block';
+}
+function advanceDialog(){
+  if (!dlg) return;
+  dlg.i++;
+  if (dlg.i < dlg.lines.length){
+    $('dlgLine').textContent = dlg.lines[dlg.i];
+    if (dlg.i === dlg.lines.length-1 && !dlg.npc.shop) $('dlgHint').textContent = 'E — farewell';
+    return;
+  }
+  const npc = dlg.npc;
+  $('dialog').style.display = 'none';
+  dialogActive = false;
+  dlg = null;
+  if (npc.onEnd) npc.onEnd();
+  if (npc.shop) openShop(npc);
+}
+function openShop(npc){
+  menuOpen = true;
+  document.exitPointerLock();
+  $('shopTitle').textContent = npc.name.toUpperCase();
+  $('shopSub').textContent = 'Nacre: ' + player.nacre;
+  const list = $('shopList');
+  list.innerHTML = '';
+  for (const item of npc.shop){
+    const b = document.createElement('button');
+    const owned = item.owned();
+    const locked = item.can && !item.can();
+    b.innerHTML = `${item.label} — ${owned?'sold':item.price}<small>${owned ? 'it is yours' : locked ? item.cantText : item.desc}</small>`;
+    b.disabled = owned || locked || player.nacre < item.price;
+    b.onclick = () => {
+      if (player.nacre < item.price) return;
+      player.nacre -= item.price;
+      item.buy();
+      sfx('pickup');
+      saveGame();
+      openShop(npc);   // refresh
+    };
+    list.appendChild(b);
+  }
+  $('shopMenu').style.display = 'flex';
+}
+$('btnShBack').onclick = () => closeMenus();
+
+// ---------- interaction ----------
+let nearLight = null, nearItem = null, nearNPC = null, nearStain = false, nearDrop = null;
+function interact(){
+  if (nearNPC !== null){ startDialog(npcs[nearNPC]); return; }
+  if (nearSign !== null){
+    showMessage('"' + SIGNS[nearSign][2] + '"', '#9fd4c9', 3500);
+    sfx('pickup');
+    return;
+  }
+  if (nearDrop !== null && drops[nearDrop]){
+    const d = drops[nearDrop];
+    giveWeapon(d.w);
+    scene.remove(d.m);
+    drops.splice(nearDrop, 1);
+    return;
+  }
+  if (nearLight !== null){
+    const L = LIGHTS[nearLight];
+    if (!L.kindled){ kindleLight(nearLight); return; }
+    player.lastLight = nearLight;
+    openLightMenu(nearLight);
+    return;
+  }
+  if (nearStain && wrackline){
+    gainNacre(wrackline.nacre);
+    scene.remove(wrackline.mesh);
+    wrackline = null;
+    showMessage('Nacre recovered', '#dff0f4');
+    sfx('pickup');
+    return;
+  }
+  if (nearItem !== null){
+    const it = ITEMS[nearItem];
+    if (it.kind === 'letter'){
+      menuOpen = true;
+      document.exitPointerLock();
+      $('loreTitle').textContent = it.title;
+      $('loreText').textContent = it.text;
+      $('lorePanel').style.display = 'flex';
+      it.mesh.visible = false;
+      player.itemsTaken.push(it.id);
+      sfx('pickup');
+      saveGame();
+      return;
+    }
+    it.mesh.visible = false;
+    player.itemsTaken.push(it.id);
+    if (it.kind === 'weapon'){
+      giveWeapon(pilotsTrident(), true);
+      showMessage("PILOT'S TRIDENT — the shallows are yours now (TAB / I)", '#bfe4ee', 3600);
+    } else if (it.kind === 'chest'){
+      giveWeapon(genWeapon(it.power));
+      if (it.power >= 3) giveGarb(genGarb(it.power));
+      gainNacre(it.val || 0);
+    } else if (it.kind === 'amber'){
+      player.flaskAMax++; player.flaskA++;
+      showMessage("PILOT'S BEAD — ambergris flasks increased", '#e0b080');
+    } else if (it.kind === 'glim'){
+      player.flaskGMax++; player.flaskG++;
+      showMessage('MOTH-WICK — glimwick flasks increased', '#8fc4e8');
+    } else if (it.kind === 'relic'){
+      grantRelic(it.relic);
+    } else {
+      gainNacre(it.val);
+      showMessage(it.label + ' — ' + it.val + ' nacre', '#dff0f4');
+    }
+    sfx('pickup');
+    saveGame();
+  }
+}
+$('btnLoreBack').onclick = () => closeMenus();
+
+// ---------- inventory ----------
+function buildInvList(){
+  const list = $('invList');
+  list.innerHTML = '';
+  $('invInfo').textContent = player.inv.length + ' / 40 arms carried — click to wield';
+  player.inv.forEach((w, i) => {
+    const b = document.createElement('button');
+    const eqd = i === player.equipIdx;
+    b.innerHTML = `<span style="color:${WTIERS[w.tier-1][1]}">${eqd ? '&#9656; ' : ''}${w.name}</span>` +
+      `<small>${w.cls} &middot; dmg ${w.dmg} &middot; scales ${w.stat.toUpperCase()} &times;${w.scale} &middot; ${w.fxDesc || 'no epithet'}</small>`;
+    b.onclick = () => { player.equipIdx = i; refreshWeaponVisual(); saveGame(); buildInvList(); };
+    list.appendChild(b);
+  });
+  const gl = $('garbList');
+  gl.innerHTML = '';
+  player.garbs.forEach((g, i) => {
+    const b = document.createElement('button');
+    const eqd = i === player.garbIdx;
+    b.innerHTML = `<span style="color:${WTIERS[g.tier-1][1]}">${eqd ? '&#9656; ' : ''}${g.name}</span>` +
+      `<small>turns aside ${Math.round(g.def*100)}% of harm</small>`;
+    b.onclick = () => { player.garbIdx = i; applyGarb(); saveGame(); buildInvList(); };
+    gl.appendChild(b);
+  });
+}
+function openInventory(){
+  if (menuOpen || dialogActive || cine || !playing || !player.alive) return;
+  menuOpen = true;
+  document.exitPointerLock();
+  buildInvList();
+  $('invMenu').style.display = 'flex';
+}
+$('btnInvBack').onclick = () => closeMenus();
+
+// ---------- light menus ----------
+let menuLightIdx = 0;
+function openLightMenu(i){
+  menuLightIdx = i;
+  menuOpen = true;
+  document.exitPointerLock();
+  $('lightName').textContent = LIGHTS[i].name;
+  $('btnVerdict').style.display = (i === 0 && shardCount() === 3 && !player.ending) ? 'block' : 'none';
+  $('lightMenu').style.display = 'flex';
+}
+function closeMenus(){
+  for (const id of ['lightMenu','levelMenu','travelMenu','tideMenu','shopMenu','verdictMenu','lorePanel','invMenu'])
+    $(id).style.display = 'none';
+  menuOpen = false;
+  if (playing && !player.ending) renderer.domElement.requestPointerLock();
+}
+$('btnRest').onclick = () => {
+  player.hp = maxHP(); player.br = maxBR(); player.gl = maxGL();
+  player.flaskA = player.flaskAMax; player.flaskG = player.flaskGMax;
+  for (const f of foes) if (!f.isBoss) f.reset();
+  showMessage('Rested. The tide brings them back...', '#aebfc4');
+  sfx('grace');
+  saveGame();
+  closeMenus();
+};
+$('btnLeave').onclick = () => closeMenus();
+$('btnLevel').onclick = () => { $('lightMenu').style.display='none'; refreshLevelMenu(); $('levelMenu').style.display='flex'; };
+$('btnLvBack').onclick = () => { $('levelMenu').style.display='none'; $('lightMenu').style.display='flex'; };
+$('btnTravel').onclick = () => {
+  $('lightMenu').style.display='none';
+  const list = $('travelList');
+  list.innerHTML = '';
+  LIGHTS.forEach((L, i) => {
+    if (!L.kindled || i === menuLightIdx) return;
+    const b = document.createElement('button');
+    b.textContent = L.name;
+    b.onclick = () => {
+      player.pos.set(L.x+2, 0, L.z+2);
+      player.lastLight = i;
+      closeMenus();
+      showMessage(L.name, '#dff0f4');
+      sfx('kindle');
+    };
+    list.appendChild(b);
+  });
+  if (!list.children.length){
+    const d = document.createElement('div');
+    d.className = 'sub'; d.textContent = 'No other lights burn yet.';
+    list.appendChild(d);
+  }
+  $('travelMenu').style.display='flex';
+};
+$('btnTrBack').onclick = () => { $('travelMenu').style.display='none'; $('lightMenu').style.display='flex'; };
+$('btnTide').onclick = () => {
+  if (shardCount() < 1){ showMessage('The water does not know you yet. Take a shard.', '#8fb4ba', 2600); return; }
+  $('lightMenu').style.display='none';
+  $('tideMenu').style.display='flex';
+};
+$('btnTdBack').onclick = () => { $('tideMenu').style.display='none'; $('lightMenu').style.display='flex'; };
+$('btnEbb').onclick = () => { tideT = TIDE.period*0.75; tideForce.active = false; closeMenus(); showMessage('The water obeys. The deep paths open.', '#bfe4ee', 3000); sfx('knell'); };
+$('btnFlood').onclick = () => { tideT = TIDE.period*0.25; tideForce.active = false; closeMenus(); showMessage('The water obeys. The dead will walk.', '#bfe4ee', 3000); sfx('knell'); };
+
+function refreshLevelMenu(){
+  $('sVig').textContent = player.vig; $('sBre').textContent = player.bre;
+  $('sSin').textContent = player.sin; $('sPoi').textContent = player.poi;
+  $('sGlm').textContent = player.glm; $('sDre').textContent = player.dre;
+  $('lvInfo').innerHTML = `Level ${charLevel()} &nbsp;&middot;&nbsp; Nacre: <b style="color:#dff0f4">${player.nacre}</b> &nbsp;&middot;&nbsp; Next: ${levelCost()}`;
+  const ok = player.nacre >= levelCost();
+  document.querySelectorAll('#levelMenu [data-stat]').forEach(b => b.disabled = !ok);
+}
+document.querySelectorAll('#levelMenu [data-stat]').forEach(b => {
+  b.onclick = () => {
+    const cost = levelCost();
+    if (player.nacre < cost) return;
+    player.nacre -= cost;
+    player[b.dataset.stat] += 1;
+    player.hp = Math.min(player.hp + 20, maxHP());
+    sfx('levelup');
+    refreshLevelMenu();
+    saveGame();
+  };
+});
+
+// ---------- THE VERDICT (endings) ----------
+const ENDINGS = {
+  mend: { title:'THE MENDED MOON',
+    text:'You carry the nine-in-three to the sky, and the sky remembers its shape. The tides fall back into rhythm; the drowned walk out with the ebb and do not return. Somewhere in the restored ledger of endings, your own drowning resumes its patient count. You gave the world back its clock, knowing what the clock keeps.' },
+  still:{ title:'THE STILL SEA',
+    text:'You finish what the bell began. The water stops — all of it, everywhere, forever. No flood, no ebb, no hour of anyone\'s death ever again. The Reaches were a warning; you chose to read them as a promise. The world is at peace, and the peace does not move, and nothing will ever move again.' },
+  ninth:{ title:'THE NINTH TIDE',
+    text:'You do not give the shards back, and you do not break them. You hang yourself in the emptied sky, and the sea — slowly, suspiciously — begins to keep time by you. A human moon: merciful on your good nights. The epilogue does not say which you became. It only says the tide still comes.' },
+  door: { title:'THE OPEN DOOR',
+    text:'Facing down, you say the fourth answer. The shards sink. The sky goes out — not like a lamp, like an eye closing, satisfied. The Undertow takes back what rhythm was strained out of it, and you are there, unkept as ever, when everything else returns to the everything. The Anglerwife was right: the price was never gold.' },
+};
+$('btnVerdict').onclick = () => {
+  $('lightMenu').style.display='none';
+  $('btnDoor').style.display = player.flags.door ? 'block' : 'none';
+  $('verdictMenu').style.display='flex';
+};
+$('btnVdBack').onclick = () => { $('verdictMenu').style.display='none'; $('lightMenu').style.display='flex'; };
+document.querySelectorAll('#verdictMenu [data-end]').forEach(b => {
+  b.onclick = () => {
+    const id = b.dataset.end;
+    $('verdictMenu').style.display = 'none';
+    menuOpen = false;
+    player.ending = id;
+    saveGame();
+    $('fade').style.opacity = 1;
+    sfx('knell');
+    setTimeout(() => {
+      applyEndingWorld(id);
+      $('epTitle').textContent = ENDINGS[id].title;
+      $('epText').textContent = ENDINGS[id].text;
+      $('epilogue').style.display = 'flex';
+      $('fade').style.opacity = 0;
+    }, 1800);
+  };
+});
+let worldStill = false;
+function applyEndingWorld(id){
+  if (id === 'mend'){
+    wrackGroup.visible = false;
+    const fullmoon = new THREE.Mesh(new THREE.SphereGeometry(60,20,16), new THREE.MeshBasicMaterial({ color:0xeef4f8, fog:false }));
+    fullmoon.position.set(0, 420, -700);
+    scene.add(fullmoon);
+    TIDE.amp = 1.4;
+    moon.intensity = 2.2; hemi.intensity = 1.25;
+  } else if (id === 'still'){
+    TIDE.amp = 0; TIDE.mid = 0.3;
+    worldStill = true;
+    scene.fog.far = 600;
+    hemi.intensity = .8; moon.intensity = 1.2;
+  } else if (id === 'ninth'){
+    moon.intensity = 2.6;
+    TIDE.amp = 2.2;
+    const halo = new THREE.PointLight(0x9fd4d8, 2.2, 16, 1.4);
+    halo.position.y = 2.6;
+    knight.group.add(halo);
+  } else if (id === 'door'){
+    sky.visible = false; wrackGroup.visible = false;
+    moon.intensity = .35; hemi.intensity = .5;
+    scene.fog = new THREE.Fog(0x0a1216, 14, 110);
+    FOG.color = 0x0a1216; FOG.near = 14; FOG.far = 110;
+  }
+}
+$('btnEpDone').onclick = () => {
+  $('epilogue').style.display = 'none';
+  renderer.domElement.requestPointerLock();
+};
+$('btnNG').onclick = () => {
+  player.ng = (player.ng||0) + 1;
+  player.shards = { king:false, mill:false, mourning:false };
+  player.ending = null;
+  player.ysoleStage = 0;
+  player.seenCine = {};
+  player.itemsTaken = player.itemsTaken.filter(id => id.startsWith('shop_'));
+  player.nacre = Math.round(player.nacre/2);
+  LIGHTS.forEach(L => L.kindled = false);
+  LIGHTS[0].kindled = true;
+  player.lastLight = 0;
+  bosses.forEach(b => b.alive = true);
+  saveGame();
+  location.reload();
+};
+
+// ---------- title flow ----------
+if (localStorage.getItem(SAVE_KEY)) $('btnContinue').style.display = 'block';
+function startGame(fresh){
+  if (fresh) localStorage.removeItem(SAVE_KEY);
+  else loadGame();
+  refreshWeaponVisual();
+  applyGarb();
+  player.hp = maxHP(); player.br = maxBR(); player.gl = maxGL();
+  player.flaskA = player.flaskAMax; player.flaskG = player.flaskGMax;
+  const L = LIGHTS[player.lastLight] || LIGHTS[0];
+  player.pos.set(L.x+2, 0, L.z+2);
+  $('title').style.display = 'none';
+  playing = true;
+  initAudio();
+  renderer.domElement.requestPointerLock();
+  // NG+ scaling
+  if (player.ng > 0){
+    const hm = 1 + .6*player.ng, dm2 = 1 + .35*player.ng;
+    for (const f of foes){
+      f.maxhp = Math.round(f.maxhp*hm); f.hp = Math.min(f.hp, f.maxhp) > 0 ? f.maxhp : f.hp;
+      f.dmg = Math.round(f.dmg*dm2);
+      f.nacre = Math.round(f.nacre*(1+player.ng));
+    }
+    showMessage('THE NINTH CYCLE — round ' + player.ng, '#bfe4ee', 4000);
+  }
+  if (fresh) openingCine();
+  else showMessage('The sea refused you. Find out why. (Speak to the veiled one.)', '#aebfc4', 5000);
+}
+$('btnNew').onclick = () => startGame(true);
+$('btnContinue').onclick = () => startGame(false);
+
+// ---------- player update ----------
+const SPEED = 5.6, SPRINT = 8.6, ROLLSPD = 10.5, SWIMSPD = 3.6, SURGESPD = 9;
+function updatePlayer(dt){
+  const k = knight.parts;
+  if (!player.alive){
+    player.deadT += dt;
+    knight.group.rotation.x = -Math.min(1, player.deadT*2) * Math.PI/2;
+    if (player.deadT > 3.2) respawn();
+    return;
+  }
+  knight.group.rotation.x = 0;
+
+  const g = groundAt(player.pos.x, player.pos.z);
+  const depth = effTide - g;
+  const prevState = player.moveState;
+  player.moveState = depth > 1.15 ? 'swim' : depth > 0.35 ? 'wade' : 'dry';
+  if (prevState !== 'swim' && player.moveState === 'swim') sfx('splash');
+  if (player.mounted && player.moveState === 'swim'){ dismount(); showMessage('The strider will not swim', '#9fb4ba', 1600); }
+
+  // ----- actions -----
+  let moving = false;
+  if (player.action){
+    const a = player.action;
+    a.t += dt;
+    if (a.name === 'roll' || a.name === 'surge'){
+      const spd = a.name === 'surge' ? SURGESPD : ROLLSPD;
+      player.pos.x += Math.sin(a.dir)*spd*dt;
+      player.pos.z += Math.cos(a.dir)*spd*dt;
+      player.facing = a.dir;
+      if (a.name === 'roll') knight.group.rotation.x = -(a.t/a.dur)*Math.PI*2;
+      if (a.t > a.iframesUntil) player.iframes = false;
+      moving = true;
+    }
+    if (a.name === 'light' || a.name === 'heavy'){
+      const heavy = a.name === 'heavy';
+      const ph = a.t/a.dur;
+      k.armR.rotation.x = ph < .4 ? lerp(0,-2.6,ph/.4) : lerp(-2.6,1.3,(ph-.4)/.6);
+      k.armR.rotation.z = heavy ? -.4 : -.15;
+      if (a.t >= a.wStart && a.t <= a.wEnd){
+        const w = equipped();
+        let dmg = wpnDmg(heavy);
+        for (const f of foes){
+          if (!f.alive || a.didHit.has(f)) continue;
+          const d = f.group.position.distanceTo(player.pos);
+          const fr = f.isBoss ? 1.8 : FOE_LOOKS[f.def.type].scale*0.5;
+          if (d < w.reach + fr + (player.mounted ? .8 : 0)){
+            const ang = Math.atan2(f.group.position.x-player.pos.x, f.group.position.z-player.pos.z);
+            let diff = Math.abs(ang - player.facing);
+            if (diff > Math.PI) diff = Math.PI*2 - diff;
+            if (diff < 1.25){
+              a.didHit.add(f);
+              if (f.riposteT > 0){ dmg *= 2.2; f.riposteT = 0; spawnDmg(f.group.position, 0, '#e8d8a8'); }
+              if (player.gcT > 0){ dmg *= 1.4; player.gcT = 0; }
+              // epithet effects
+              if (w.fx === 'rending'){
+                w.rendCount = (w.rendCount||0) + 1;
+                if (w.rendCount % 3 === 0) dmg += 12 + w.tier*5;
+              }
+              f.hurt(dmg, heavy);
+              if (w.fx === 'drowned') f.dotT = 4;
+              if (w.fx === 'still') f.slowT = Math.max(f.slowT, 2.5);
+              if (w.fx === 'thirsting') player.gl = Math.min(maxGL(), player.gl + 2.5);
+              shake(heavy? .3 : .15);
+            }
+          }
+        }
+      }
+    }
+    if (a.name === 'spike' && !a.fired && a.t > .26){
+      a.fired = true;
+      k.armL.rotation.x = -1.8;
+      const target = lockTarget ? lockTarget.group.position.clone()
+        : player.pos.clone().add(new THREE.Vector3(Math.sin(player.facing),0,Math.cos(player.facing)).multiplyScalar(10));
+      if (a.spell === 'grasp'){
+        ringFx(player.pos, 7);
+        sfx('pulse');
+        for (const f of foes){
+          if (!f.alive || f.state==='dormant' || f.state==='lure' || f.state==='statue') continue;
+          const fp = f.group.position;
+          const d = fp.distanceTo(player.pos);
+          if (d < 8 && d > 2){
+            const pull = Math.min(4, d-2);
+            fp.x += (player.pos.x-fp.x)/d*pull;
+            fp.z += (player.pos.z-fp.z)/d*pull;
+            f.hurt(10 + player.dre*1.8);
+            f.slowT = Math.max(f.slowT, 1);
+          }
+        }
+      } else if (a.spell === 'moonfall'){
+        moonfalls.push({ x:target.x, z:target.z, t:.9 });
+        sfx('cast');
+      } else {
+        spawnBolt(player.pos.clone(), target, true, spikeDmg(), 0, 'spike');
+      }
+    }
+    if (a.name === 'stunned'){ /* guard broken — helpless */ }
+    if (a.name === 'knell' && !a.fired && a.t > .3){
+      a.fired = true;
+      const kr = player.relics.includes('unrung') ? 12.5 : 8.5;
+      ringFx(player.pos, kr - .5);
+      sfx('knell');
+      const dmg = 8 + player.glm*1.2;
+      for (const f of foes){
+        if (!f.alive) continue;
+        if (f.group.position.distanceTo(player.pos) < kr){
+          f.hurt(dmg);
+          f.slowT = 5;
+        }
+      }
+    }
+    if ((a.name === 'flaskA' || a.name === 'flaskG') && !a.fired && a.t > .45){
+      a.fired = true;
+      if (a.name === 'flaskA'){ player.flaskA--; player.hp = Math.min(maxHP(), player.hp + 50 + maxHP()*.25); }
+      else { player.flaskG--; player.gl = Math.min(maxGL(), player.gl + 20 + maxGL()*.6); }
+      sfx('flask');
+    }
+    if (a.t >= a.dur){
+      player.action = null;
+      player.iframes = false;
+      k.armR.rotation.set(0,0,0); k.armL.rotation.set(0,0,0);
+    }
+  }
+
+  // ----- movement -----
+  if (!player.action){
+    const mv = moveInput();
+    if (mv.lengthSq() > 0){
+      moving = true;
+      let spd;
+      if (player.mounted){
+        spd = 13;   // the strider doesn't mind the shallows
+      } else if (player.moveState === 'swim'){
+        spd = SWIMSPD;
+        player.br = Math.max(0, player.br - 3*dt);
+      } else {
+        const sprint = keys['ShiftLeft'] && player.br > 1 && !player.blocking;
+        spd = (sprint ? SPRINT : SPEED) * (player.moveState==='wade' ? .6 : 1) * (player.blocking ? .45 : 1);
+        if (sprint){ player.br = Math.max(0, player.br - 14*dt); player.regenDelay = .6; }
+      }
+      player.pos.x += mv.x*spd*dt;
+      player.pos.z += mv.z*spd*dt;
+      const targetA = Math.atan2(mv.x, mv.z);
+      let da = targetA - player.facing;
+      while (da > Math.PI) da -= Math.PI*2;
+      while (da < -Math.PI) da += Math.PI*2;
+      player.facing += da*Math.min(1, dt*12);
+      player.walkT += dt*(player.moveState==='swim' ? 6 : 9);
+    }
+  }
+  if (lockTarget && !player.action){
+    const tp = lockTarget.group.position;
+    player.facing = Math.atan2(tp.x-player.pos.x, tp.z-player.pos.z);
+  }
+
+  player.parryT -= dt;
+  player.gcT -= dt;
+  if (player.blocking && !player.action){
+    k.armL.rotation.x = -1.35;
+    k.armL.rotation.z = .35;
+  }
+  // brinerot eats you from the inside
+  if (player.rotT > 0){
+    player.rotT -= dt;
+    player.hp -= 3*dt;
+    if (player.hp <= 0){ player.hp = 0; playerDie(); }
+  }
+  // drowning — Breath is air
+  if (player.moveState === 'swim'){
+    player.br = Math.max(0, player.br - 2.5*dt);
+    if (player.br <= 0){
+      player.hp -= 9*dt;
+      $('brFill').classList.add('drown');
+      if (player.hp <= 0){ player.hp = 0; playerDie(); }
+    }
+  } else {
+    $('brFill').classList.remove('drown');
+  }
+
+  // colliders
+  for (const c of colliders){
+    const dx = player.pos.x-c.x, dz = player.pos.z-c.z;
+    const d = Math.hypot(dx,dz);
+    if (d < c.r+.45 && d > .001){
+      const push = (c.r+.45-d);
+      player.pos.x += dx/d*push; player.pos.z += dz/d*push;
+    }
+  }
+  // world bound
+  const wr = Math.hypot(player.pos.x, player.pos.z);
+  if (wr > 310){ const s = 310/wr; player.pos.x *= s; player.pos.z *= s; }
+  // boss arena wall
+  if (activeBoss && activeBoss.alive){
+    const bd = activeBoss.bdef;
+    const dx = player.pos.x-bd.x, dz = player.pos.z-bd.z;
+    const d = Math.hypot(dx,dz);
+    if (d > bd.r-1){
+      player.pos.x = bd.x + dx/d*(bd.r-1);
+      player.pos.z = bd.z + dz/d*(bd.r-1);
+    }
+  }
+
+  // vertical placement
+  const g2 = groundAt(player.pos.x, player.pos.z);
+  player.pos.y = player.moveState === 'swim' ? effTide - .55 : g2;
+
+  // ----- regen -----
+  player.regenDelay -= dt;
+  if (player.moveState !== 'swim' && player.regenDelay <= 0 && (!player.action || player.action.name.startsWith('flask'))){
+    player.br = Math.min(maxBR(), player.br + 30*(player.relics.includes('fob') ? 1.4 : 1)*dt);
+  }
+  const reg = regionAt(player.pos.x, player.pos.z);
+  const moonlit = reg !== 'wood' && player.moveState !== 'swim';
+  player.gl = Math.min(maxGL(), player.gl + (moonlit ? 1.6 : .25)*dt);
+
+  // ----- pose -----
+  knight.group.position.copy(player.pos);
+  knight.group.rotation.y = player.facing;
+  if (player.moveState === 'swim'){
+    knight.group.rotation.x = -1.25;
+    const sw = Math.sin(player.walkT)*.7;
+    k.armR.rotation.x = -1 - sw*.5; k.armL.rotation.x = -1 + sw*.5;
+    k.legR.rotation.x = sw*.4; k.legL.rotation.x = -sw*.4;
+  } else if (moving && (!player.action || (player.action.name!=='roll' && player.action.name!=='surge'))){
+    const sw = Math.sin(player.walkT)*.6;
+    k.legR.rotation.x = sw; k.legL.rotation.x = -sw;
+    if (!player.action){ k.armR.rotation.x = -sw*.45; k.armL.rotation.x = sw*.45; }
+    k.torso.position.y = 1.16 + Math.abs(Math.sin(player.walkT))*.04;
+  } else if (!player.action){
+    k.legR.rotation.x = lerp(k.legR.rotation.x, 0, dt*8);
+    k.legL.rotation.x = lerp(k.legL.rotation.x, 0, dt*8);
+    k.armR.rotation.x = lerp(k.armR.rotation.x, 0, dt*8);
+    k.armL.rotation.x = lerp(k.armL.rotation.x, 0, dt*8);
+  }
+  if (k.cape) k.cape.rotation.x = .25 + Math.sin(performance.now()*.0023)*.07 + (moving?.3:0);
+  if (player.mounted){
+    knight.group.position.y += 2.1;
+    strider.group.position.copy(player.pos);
+    strider.group.rotation.y = player.facing;
+    const sw = moving ? Math.sin(player.walkT)*.5 : 0;
+    strider.parts.legR.rotation.x = sw; strider.parts.legL.rotation.x = -sw;
+    strider.parts.legR2.rotation.x = -sw; strider.parts.legL2.rotation.x = sw;
+    knight.parts.legR.rotation.x = .85; knight.parts.legL.rotation.x = .85;
+  }
+
+  // ----- boss engagement -----
+  if (!activeBoss) for (const b of bosses){
+    if (!b.alive || b.engaged) continue;
+    if (Math.hypot(player.pos.x-b.bdef.x, player.pos.z-b.bdef.z) < b.bdef.r-3){
+      if (b.bdef.id === 'herald' && effTide > -1.2){
+        // the Maw is still drowned — you cannot reach him; the deep simply hurts
+        continue;
+      }
+      engageBoss(b);
+      break;
+    }
+  }
+  // herald phase2 fog upkeep
+  heraldFog = !!(activeBoss && activeBoss.bdef.id === 'herald' && activeBoss.phase2 && activeBoss.alive);
+}
+
+// ---------- proximity & prompts ----------
+function updateProximity(){
+  nearLight = null; nearItem = null; nearNPC = null; nearStain = false; nearDrop = null; nearSign = null;
+  let promptText = '';
+  SIGNS.forEach((s, i) => {
+    if (Math.hypot(player.pos.x-s[0], player.pos.z-s[1]) < 2.2){
+      nearSign = i;
+      promptText = "[E]  Read the keeper's sign";
+    }
+  });
+  drops.forEach((d, i) => {
+    if (Math.hypot(player.pos.x-d.x, player.pos.z-d.z) < 2.2){
+      nearDrop = i;
+      promptText = '[E]  Take ' + d.w.name;
+    }
+  });
+  npcs.forEach((n, i) => {
+    const d = Math.hypot(player.pos.x-n.x, player.pos.z-n.z);
+    if (d < 3){ nearNPC = i; promptText = '[E]  Speak — ' + n.name; }
+  });
+  LIGHTS.forEach((L, i) => {
+    const d = Math.hypot(player.pos.x-L.x, player.pos.z-L.z);
+    if (d < 3){ nearLight = i; promptText = L.kindled ? '[E]  ' + L.name : '[E]  Kindle the Lost Light'; }
+  });
+  if (wrackline){
+    const d = wrackline.pos.distanceTo(player.pos);
+    if (d < 2.4){ nearStain = true; promptText = '[E]  Recover ' + wrackline.nacre + ' nacre'; }
+  }
+  ITEMS.forEach((it, i) => {
+    if (!it.mesh.visible) return;
+    const d = Math.hypot(player.pos.x-it.x, player.pos.z-it.z);
+    if (d < 2.2){ nearItem = i; promptText = '[E]  Take ' + it.label; }
+  });
+  const pr = $('prompt');
+  if (promptText && player.alive){ pr.textContent = promptText; pr.style.opacity = 1; }
+  else pr.style.opacity = 0;
+}
+
+// ---------- camera ----------
+const camTarget = new THREE.Vector3();
+function updateCamera(dt){
+  if (lockTarget){
+    if (!lockTarget.alive || lockTarget.group.position.distanceTo(player.pos) > 42) setLock(null);
+  }
+  if (lockTarget){
+    const tp = lockTarget.group.position;
+    const desired = Math.atan2(player.pos.x-tp.x, player.pos.z-tp.z);
+    let da = desired - yaw;
+    while (da > Math.PI) da -= Math.PI*2;
+    while (da < -Math.PI) da += Math.PI*2;
+    yaw += da*Math.min(1, dt*5);
+    pitch = lerp(pitch, .3, dt*4);
+    lockMarker.position.copy(tp).add(new THREE.Vector3(0, lockTarget.isBoss? 6.4 : 2.5, 0));
+  }
+  const dist = 7.4;
+  const off = new THREE.Vector3(Math.sin(yaw)*Math.cos(pitch), Math.sin(pitch), Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(dist);
+  const eye = player.pos.clone().add(new THREE.Vector3(0,1.9,0)).add(off);
+  const minY = terrainH(eye.x, eye.z) + .6;
+  if (eye.y < minY) eye.y = minY;
+  camera.position.lerp(eye, 1 - Math.pow(.0001, dt));
+  if (camShake > 0){
+    camera.position.x += rand(-1,1)*camShake*.25;
+    camera.position.y += rand(-1,1)*camShake*.2;
+    camShake = Math.max(0, camShake - dt*1.8);
+  }
+  camTarget.copy(player.pos).add(new THREE.Vector3(0,1.7,0));
+  if (lockTarget) camTarget.lerp(lockTarget.group.position.clone().add(new THREE.Vector3(0,2,0)), .35);
+  camera.lookAt(camTarget);
+  moon.position.set(player.pos.x-50, 95, player.pos.z-60);
+  moon.target.position.copy(player.pos);
+
+  // underwater rendering & audio
+  const submerged = camera.position.y < effTide;
+  $('underwater').style.opacity = submerged ? 1 : 0;
+  if (player.ending !== 'door'){
+    if (submerged){ scene.fog.color.setHex(0x2a5a5e); scene.fog.near = 4; scene.fog.far = 55; }
+    else if (heraldFog){ scene.fog.color.setHex(FOG.color); scene.fog.near = 10; scene.fog.far = 70; }
+    else { scene.fog.color.setHex(FOG.color); scene.fog.near = FOG.near; scene.fog.far = FOG.far * weather.mul; }
+  }
+  if (AC && lowpass) lowpass.frequency.setTargetAtTime(submerged ? 580 : 18000, AC.currentTime, .15);
+}
+
+// ---------- HUD ----------
+const tideCtx = $('tideCanvas').getContext('2d');
+function drawTideClock(){
+  const c = tideCtx, W = 74;
+  c.clearRect(0,0,W,W);
+  // water fill by current level
+  const frac = clamp01((effTide - (TIDE.mid-TIDE.amp)) / (TIDE.amp*2 || 1));
+  c.save();
+  c.beginPath(); c.arc(W/2,W/2,W/2-3,0,Math.PI*2); c.clip();
+  c.fillStyle = 'rgba(8,14,18,.75)'; c.fillRect(0,0,W,W);
+  c.fillStyle = 'rgba(64,140,150,.85)';
+  c.fillRect(0, W-(frac*(W-8)+4), W, frac*(W-8)+4);
+  c.restore();
+  // rim
+  c.strokeStyle = '#5e7682'; c.lineWidth = 2;
+  c.beginPath(); c.arc(W/2,W/2,W/2-3,0,Math.PI*2); c.stroke();
+  // phase needle (the tide-clock proper)
+  const ph = tideT/TIDE.period*Math.PI*2 - Math.PI/2;
+  c.strokeStyle = '#dff0f4'; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(W/2,W/2);
+  c.lineTo(W/2+Math.cos(ph)*(W/2-8), W/2+Math.sin(ph)*(W/2-8));
+  c.stroke();
+  // moon dot at top (high water mark)
+  c.fillStyle = '#dff0f4';
+  c.beginPath(); c.arc(W/2, 7, 2.5, 0, Math.PI*2); c.fill();
+}
+let lastRegion = null, regionTimer = null;
+function updateHUD(){
+  $('hpFill').style.width = (100*player.hp/maxHP()) + '%';
+  $('brFill').style.width = (100*player.br/maxBR()) + '%';
+  $('glFill').style.width = (100*player.gl/maxGL()) + '%';
+  $('nacreCount').textContent = player.nacre;
+  $('flaskA').textContent = player.flaskA;
+  $('flaskG').textContent = player.flaskG;
+  $('ffA').style.height = (player.flaskA>0?72:0)+'%';
+  $('ffG').style.height = (player.flaskG>0?72:0)+'%';
+  $('lowhp').style.opacity = (player.alive && player.hp < maxHP()*.28) ? 1 : 0;
+  const fl = tideFlooding();
+  $('tideWord').textContent = worldStill ? 'STILL' : fl > 0 ? 'FLOOD ▲' : fl < 0 ? 'EBB ▼' : 'SLACK';
+  $('spellName').textContent = '✦ ' + SPELLS[player.spells[player.spellIdx]].name;
+  drawTideClock();
+  const reg = regionAt(player.pos.x, player.pos.z);
+  if (playing && reg !== lastRegion){
+    lastRegion = reg;
+    const el = $('regionTitle');
+    el.textContent = REGION_NAMES[reg];
+    el.style.opacity = 1;
+    clearTimeout(regionTimer);
+    regionTimer = setTimeout(()=> el.style.opacity = 0, 3000);
+  }
+}
+
+// ---------- main loop ----------
+const clock = new THREE.Clock();
+function tick(){
+  requestAnimationFrame(tick);
+  const dt = Math.min(clock.getDelta(), .05);
+  const t = performance.now()*.001;
+
+  updateTide(dt);
+  water.position.y = effTide;
+  waterSheen.position.y = effTide + .03;
+  T.waterN.offset.x += dt*.018;
+  T.waterN.offset.y += dt*.011;
+  // the Flotilla rides the tide (careened on its cradle at low water)
+  flotillaDeckY = Math.max(effTide + 1.6, 3.2);
+  flotilla.position.y = flotillaDeckY - 1.85;
+  if (droneA) droneA.frequency.value = 55 + (effTide/TIDE.amp || 0)*5;
+
+  if (playing && !menuOpen && !dialogActive && !cine){
+    updatePlayer(dt);
+    for (const f of foes) f.update(dt);
+    updateProximity();
+    updateMoonfalls(dt);
+    updateEcho(dt);
+  }
+  if (playing){
+    if (cine) updateCine(dt);
+    else updateCamera(dt);
+  }
+
+  // NPCs idle & ride platforms
+  for (const n of npcs){
+    n.bobT += dt;
+    n.group.position.y = groundAt(n.x, n.z);
+    n.parts.torso.position.y = 1.16 + Math.sin(n.bobT*1.4)*.02;
+    if (playing){
+      const d = Math.hypot(player.pos.x-n.x, player.pos.z-n.z);
+      if (d < 8) n.group.rotation.y = Math.atan2(player.pos.x-n.x, player.pos.z-n.z);
+    }
+  }
+
+  // projectiles
+  for (let i=bolts.length-1;i>=0;i--){
+    const b = bolts[i];
+    b.m.position.addScaledVector(b.vel, dt);
+    b.life -= dt;
+    let dead = b.life <= 0;
+    if (b.m.position.y < terrainH(b.m.position.x, b.m.position.z)) dead = true;
+    if (!dead){
+      if (b.friendly){
+        for (const f of foes){
+          if (!f.alive || b.hitSet.has(f)) continue;
+          const fr = f.isBoss ? 2.4 : 1.1;
+          if (b.m.position.distanceTo(f.group.position.clone().setY(f.group.position.y+1.2)) < fr){
+            f.hurt(b.dmg);
+            b.hitSet.add(f);
+            if (!b.pierce){ dead = true; break; }
+          }
+        }
+      } else {
+        if (b.m.position.distanceTo(player.pos.clone().setY(player.pos.y+1.2)) < 1){
+          damagePlayer(b.dmg); dead = true;
+          if (b.kind === 'dark' && player.alive && !player.iframes){
+            player.rotT = 5;
+            showMessage('BRINEROT', '#6fd8cc', 1400);
+          }
+        }
+      }
+    }
+    if (dead){ scene.remove(b.m); bolts.splice(i,1); }
+  }
+
+  // heart pulses
+  for (let i=pulses.length-1;i>=0;i--){
+    const p = pulses[i];
+    p.r += dt*7;
+    p.mesh.scale.setScalar(p.r);
+    p.mesh.material.opacity = .8*(1 - p.r/16);
+    const d = Math.hypot(player.pos.x-p.x, player.pos.z-p.z);
+    if (!p.hit && p.r >= d && d < 15){
+      p.hit = true;
+      if (!player.iframes) damagePlayer(16);
+    }
+    if (p.r >= 16){ scene.remove(p.mesh); pulses.splice(i,1); }
+  }
+
+  // shockwave rings
+  for (let i=rings.length-1;i>=0;i--){
+    const r = rings[i];
+    r.t += dt*2.2;
+    r.r.scale.setScalar(1 + r.t*r.maxR);
+    r.r.material.opacity = .85*(1-r.t);
+    if (r.t >= 1){ scene.remove(r.r); rings.splice(i,1); }
+  }
+  // damage numbers
+  for (let i=dmgNumbers.length-1;i>=0;i--){
+    const d = dmgNumbers[i];
+    d.t += dt;
+    d.s.position.y += dt*1.6;
+    d.s.material.opacity = 1 - d.t/.9;
+    if (d.t > .9){ scene.remove(d.s); dmgNumbers.splice(i,1); }
+  }
+  // drifting motes (wrackfall falls)
+  for (const dp of driftPoints){
+    const a = dp.pts.geometry.attributes.position;
+    for (let i=0;i<a.count;i++){
+      let y = a.getY(i) + dt*dp.speed;
+      if (dp.speed < 0 && y < dp.ymin) y = dp.ymax;
+      if (dp.speed > 0 && y > dp.ymax) y = dp.ymin;
+      a.setY(i,y);
+    }
+    a.needsUpdate = true;
+  }
+  // kelp sways with the water
+  for (const kp of kelps){
+    kp.g.rotation.z = Math.sin(t*.7 + kp.ph)*.06;
+    kp.g.rotation.x = Math.cos(t*.6 + kp.ph)*.05;
+  }
+  // grave-bells nod on the flood
+  for (const b of bells){
+    b.bell.rotation.z = Math.sin(t*1.3 + b.g.position.x)*.18*(tideFlooding()>0?1:.3);
+  }
+  // item bob
+  for (const it of ITEMS){
+    if (!it.mesh.visible) continue;
+    if (it.kind === 'chest'){ it.mesh.position.y = terrainH(it.x,it.z)+.45; continue; }
+    it.mesh.position.y = terrainH(it.x,it.z) + .7 + Math.sin(t*2 + it.x)*.12;
+    it.mesh.rotation.y += dt;
+  }
+  // weapon drops glitter where they fell
+  for (const d of drops){
+    d.m.rotation.y += dt*1.5;
+    d.m.position.y = terrainH(d.x,d.z) + .8 + Math.sin(t*2 + d.x)*.1;
+  }
+  if (playing) updateWeather(dt);
+  // the wrackline drifts shoreward while the water holds it
+  if (wrackline && effTide - terrainH(wrackline.pos.x, wrackline.pos.z) > .2){
+    const e = .8;
+    const hx = terrainH(wrackline.pos.x+e, wrackline.pos.z) - terrainH(wrackline.pos.x-e, wrackline.pos.z);
+    const hz = terrainH(wrackline.pos.x, wrackline.pos.z+e) - terrainH(wrackline.pos.x, wrackline.pos.z-e);
+    const m = Math.hypot(hx,hz);
+    if (m > .001){
+      wrackline.pos.x += hx/m*dt*.5;
+      wrackline.pos.z += hz/m*dt*.5;
+      wrackline.mesh.position.set(wrackline.pos.x, terrainH(wrackline.pos.x, wrackline.pos.z), wrackline.pos.z);
+    }
+  }
+  if (lockMarker.visible) lockMarker.material.rotation += dt*2;
+  arenaWall.material.opacity = .07 + Math.sin(t*2)*.03;
+  wrackGroup.rotation.y = Math.sin(t*.01)*.01;
+
+  if (playing) updateHUD();
+  renderer.render(scene, camera);
+}
+tick();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// debug handle (used by automated smoke tests)
+window.__MW = {
+  player, foes, bosses, LIGHTS, ITEMS,
+  tp(x,z){ player.pos.set(x,0,z); },
+  tide(v){ tideForce = { active:true, level:v }; },
+  effSet(v){ effTide = v; },
+  freeTide(){ tideForce.active = false; },
+  closeMenus,
+  give(n){ gainNacre(n); },
+  kindleAll(){ LIGHTS.forEach((L,i)=>{ L.kindled=true; applyLightVisual(L); }); },
+  state(){ return { pos:player.pos.toArray(), hp:player.hp, eff:effTide, region:regionAt(player.pos.x,player.pos.z), move:player.moveState, shards:player.shards }; },
+};
+</script>
+</body>
+</html>
